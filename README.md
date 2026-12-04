@@ -1,4 +1,4 @@
-![Nimbus banner](docs/banner.png)
+
 
 # Nimbus — браузер без рекламы и слежки
 
