@@ -34,7 +34,7 @@ cd gradle
 
 "$G" --no-daemon :app:bundleRelease
 mkdir -p "$OUT_DIR"
-AAB="$OUT_DIR/NimbusBrowser-v3.6.4-release.aab"
+AAB="$OUT_DIR/NimbusBrowser-v3.7.6-release.aab"
 cp app/build/outputs/bundle/release/app-release.aab "$AAB"
 BT=/var/tmp/bundletool.jar
 [ -f "$BT" ] || curl -sL -o "$BT" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar

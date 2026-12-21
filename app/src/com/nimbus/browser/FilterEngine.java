@@ -194,7 +194,7 @@ public final class FilterEngine {
             c = (HttpURLConnection) new URL(url).openConnection();
             c.setConnectTimeout(15000);
             c.setReadTimeout(30000);
-            c.setRequestProperty("User-Agent", "NimbusBrowser/1.6");
+            c.setRequestProperty("User-Agent", "NimbusBrowser/3.7.6");
             if (c.getResponseCode() != 200) return false;
             try (InputStream in = c.getInputStream();
                  FileOutputStream out = new FileOutputStream(to)) {

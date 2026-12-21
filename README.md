@@ -2,7 +2,7 @@
 
 # Nimbus — браузер без рекламы и слежки
 
-![version](https://img.shields.io/badge/version-3.6.4-FA3E1E?style=flat-square)
+![version](https://img.shields.io/badge/version-3.7.6-FA3E1E?style=flat-square)
 ![android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![target](https://img.shields.io/badge/target%20SDK-36-4285F4?style=flat-square)
 ![size](https://img.shields.io/badge/APK-1.6%20MB-9AA0A6?style=flat-square)
@@ -138,7 +138,8 @@ privacy-policy.html       политика конфиденциальности 
 - [x] 3.3–3.4 — микроанимации, морф-переходы, линии загрузки
 - [x] 3.5 — пасхалки, светлая тема, конфетти
 - [x] 3.6 — морф «иконка → экран», security-аудит
-- [ ] 3.7+ — производительность, больше тем, синхронизация вкладок
+- [x] 3.7 — Liquid Motion, Extension Engine 2.0, диагностика зависаний
+- [ ] 3.8+ — производительность, больше тем, синхронизация вкладок
 
 ## Почему Nimbus
 

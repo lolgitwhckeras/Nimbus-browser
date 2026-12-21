@@ -47,6 +47,8 @@ public class DownloadsActivity extends Activity {
     private final java.util.HashMap<Long, TextView> nameViews = new java.util.HashMap<>();
     private final java.util.HashMap<Long, Integer> renderedStatus = new java.util.HashMap<>();
     private final Downloader.Listener refresh = item -> runOnUiThread(() -> {
+        // 3.7.3: после выхода/уничтожения экрана ничего не трогаем
+        if (isFinishing() || isDestroyed()) return;
         // на каждый прогресс-тик список НЕ пересобираем: пересобранная под
         // пальцем строка проглатывает тап. Меняем только текст, если статус тот же
         if (item != null
@@ -56,9 +58,9 @@ public class DownloadsActivity extends Activity {
                 && renderedStatus.getOrDefault(item.id, -1) == item.status) {
             TextView sv = subViews.get(item.id);
             TextView nv = nameViews.get(item.id);
-            if (sv != null) sv.setText(statusLine(item));
+            if (sv != null) sv.setText(cap(statusLine(item)));
             if (nv != null && nv.getText() != null
-                    && !item.name.contentEquals(nv.getText())) nv.setText(item.name);
+                    && !android.text.TextUtils.equals(item.name, nv.getText())) nv.setText(cap(item.name));
             return;
         }
         refreshList();
@@ -66,10 +68,16 @@ public class DownloadsActivity extends Activity {
 
 
     @Override
+    public void onBackPressed() {
+        if (!Ui.morphFinish(this)) super.onBackPressed();
+    }
+
+    @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         NimbusApp.add(this, "Загрузки: вход (onCreate)");
         NimbusApp.showCrashReport(this);
+        NimbusApp.showFreezeReport(this);   // 3.7.5: диагностика прошлого зависания
         getWindow().setStatusBarColor(Ui.BG);
         getWindow().setNavigationBarColor(Ui.SURF);
 
@@ -162,7 +170,8 @@ public class DownloadsActivity extends Activity {
         Ui.actTheme(this); // 3.5.0
         setContentView(root);
         Ui.spawnConfetti(this); // 3.5.0 пасхалка
-        Ui.morphIn(this); // 3.6.0: экран растёт из иконки, которой его открыли
+        Ui.morphIn(this);
+        Ui.registerBack(this, () -> { if (!Ui.morphFinish(this)) finish(); }); // 3.6.0: экран растёт из иконки, которой его открыли
         drawChips();
     }
 
@@ -177,6 +186,12 @@ public class DownloadsActivity extends Activity {
     protected void onPause() {
         super.onPause();
         Downloader.get(this).removeListener(refresh);
+    }
+
+    @Override
+    protected void onDestroy() {
+        Downloader.get(this).removeListener(refresh);   // 3.7.3: слушатель не живёт после экрана
+        super.onDestroy();
     }
 
     // ---- чипы ----
@@ -339,7 +354,7 @@ public class DownloadsActivity extends Activity {
         mid.setOrientation(LinearLayout.VERTICAL);
         mid.setPadding(dp(12), 0, dp(8), 0);
         TextView name = new TextView(this);
-        name.setText(it.name);
+        name.setText(cap(it.name));   // 3.7.6: см. cap()
         name.setTextColor(Ui.TXT);
         name.setTextSize(15);
         name.setSingleLine(true);
@@ -349,7 +364,7 @@ public class DownloadsActivity extends Activity {
         sub.setPadding(0, dp(3), 0, 0);
         sub.setSingleLine(true);
         sub.setEllipsize(TextUtils.TruncateAt.END);
-        sub.setText(statusLine(it));
+        sub.setText(cap(statusLine(it)));
         sub.setTextColor(subColor(it));
         subViews.put(it.id, sub);
         nameViews.put(it.id, name);
@@ -367,6 +382,12 @@ public class DownloadsActivity extends Activity {
         row.setOnClickListener(v -> rowTap(it));
 
         return row;
+    }
+
+    /** 3.7.6: строка для TextView не длиннее 200 символов. Измерение длинного текста идёт на главном потоке. */
+    private static CharSequence cap(String s) {
+        if (s == null) return "";
+        return s.length() > 200 ? s.substring(0, 200) + "…" : s;
     }
 
     private String statusLine(Downloader.DownloadItem it) {

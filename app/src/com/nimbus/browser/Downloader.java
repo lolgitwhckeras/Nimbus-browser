@@ -65,10 +65,25 @@ public class Downloader {
     // не блокирует остальные (в 2.5–2.8 фиксированный пул из 2 потоков
     // наглухо вставал, и новые задачи висели в очереди навсегда)
     private final ExecutorService pool = Executors.newCachedThreadPool();
+    // 3.7.3: доступ к items — только под lock (пишут рабочие потоки, читает UI)
+    private final Object lock = new Object();
     private final HashMap<Long, DownloadItem> items = new HashMap<>();
-    private final HashMap<Long, Boolean> cancelFlags = new HashMap<>();
-    private final HashMap<Long, Boolean> pauseFlags = new HashMap<>();
-    private final List<Listener> listeners = new ArrayList<>();
+    private final java.util.concurrent.ConcurrentHashMap<Long, Boolean> cancelFlags = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<Long, Boolean> pauseFlags = new java.util.concurrent.ConcurrentHashMap<>();
+    private final List<Listener> listeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final Object persistLock = new Object();
+    private final java.util.concurrent.atomic.AtomicBoolean persistQueued = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private final Runnable flushPersist = () -> {
+        persistQueued.set(false);
+        pool.execute(this::persist);
+    };
+
+    private void putItem(long id, DownloadItem it) { synchronized (lock) { items.put(id, it); } }
+    private void removeItem(long id) { synchronized (lock) { items.remove(id); } }
+    private DownloadItem getItem(long id) { synchronized (lock) { return items.get(id); } }
+    private List<DownloadItem> snapshotItems() {
+        synchronized (lock) { return new ArrayList<>(items.values()); }
+    }
     private final File dir;
     private final android.content.SharedPreferences dprefs;
     // активное окно нужно движковому фолбэку: WebView создаётся только с Activity
@@ -100,6 +115,16 @@ public class Downloader {
         loadPersisted();
     }
 
+    /** 3.7.6: имя файла не длиннее 120 символов. Длинное имя без пробелов (например, токен из query)
+     *  заставляло TextView строить разбивку на главном потоке: «Загрузки» зависали на 2–3 с. */
+    static String clampName(String n) {
+        if (n == null) return null;
+        if (n.length() <= 120) return n;
+        int dot = n.lastIndexOf('.');
+        String ext = (dot > 0 && dot > n.length() - 12) ? n.substring(dot) : "";
+        return n.substring(0, 120 - ext.length()) + ext;
+    }
+
     /** Восстановление списка загрузок после перезапуска/обновления приложения. */
     private void loadPersisted() {
         String s = dprefs.getString("items", null);
@@ -113,7 +138,7 @@ public class Downloader {
                 DownloadItem it = new DownloadItem();
                 it.id = o.getLong("id");
                 it.url = o.optString("url");
-                it.name = o.optString("name");
+                it.name = clampName(o.optString("name"));   // 3.7.6: и старые записи тоже
                 it.mime = o.optString("mime", "application/octet-stream");
                 it.total = o.optLong("total", -1);
                 it.received = o.optLong("received", 0);
@@ -125,7 +150,7 @@ public class Downloader {
                 if (it.status == ST_RUNNING || it.status == ST_QUEUED) {
                     it.status = ST_PAUSED;   // зомби не авто-запускаем: ручное «Продолжить»
                 }
-                items.put(it.id, it);
+                putItem(it.id, it);
                 // 3.0.20: готовый файл остался в приватной папке — значит
                 // копия в публичный Download/ не сделалась; пробуем ещё раз
                 if (it.status == ST_DONE && it.path != null) orphan.add(it);
@@ -148,10 +173,16 @@ public class Downloader {
         // потеря сохранялки
     }
 
+    /** 3.7.3: запись не чаще раза в 500 мс, на фоновом потоке (не на UI). */
+    private void schedulePersist() {
+        if (persistQueued.compareAndSet(false, true)) main.postDelayed(flushPersist, 500);
+    }
+
     private void persist() {
+      synchronized (persistLock) {
         try {
             org.json.JSONArray arr = new org.json.JSONArray();
-            for (DownloadItem it : items.values()) {
+            for (DownloadItem it : snapshotItems()) {
                 org.json.JSONObject o = new org.json.JSONObject();
                 o.put("id", it.id);
                 o.put("url", it.url);
@@ -174,6 +205,7 @@ public class Downloader {
             w.write(json);
             w.close();
         } catch (Exception ignored) {}
+      }
     }
 
     private String readBackup() {
@@ -193,12 +225,12 @@ public class Downloader {
     public void removeListener(Listener l) { listeners.remove(l); }
 
     public List<DownloadItem> all() {
-        List<DownloadItem> l = new ArrayList<>(items.values());
+        List<DownloadItem> l = snapshotItems();
         l.sort((a, b) -> Long.compare(b.id, a.id));
         return l;
     }
 
-    public DownloadItem get(long id) { return items.get(id); }
+    public DownloadItem get(long id) { return getItem(id); }
 
     public long enqueue(String url, String nameHint, String mimeHint) {
         return enqueue(url, nameHint, mimeHint, null, null);
@@ -213,7 +245,7 @@ public class Downloader {
         url = url.trim();
         if (url.contains(" ")) url = url.replace(" ", "%20");
         // повторная попытка для упавшей записи не создаёт дубликат
-        for (DownloadItem d : new ArrayList<>(items.values())) {
+        for (DownloadItem d : snapshotItems()) {
             if (url.equals(d.url) && d.status != ST_DONE
                     && (d.status == ST_ERROR || d.received <= 0)) {
                 d.status = ST_QUEUED;
@@ -298,10 +330,11 @@ public class Downloader {
             name = host + "_" + new java.text.SimpleDateFormat(
                     "yyyyMMdd_HHmm", java.util.Locale.US).format(new java.util.Date()) + ext;
         }
-        it.name = name.replaceAll("[^\\w.\\- ]", "_");
+        if (name == null || name.trim().isEmpty()) name = "download";
+        it.name = clampName(name.replaceAll("[^\\w.\\- ]", "_"));
         it.path = new File(dir, it.id + "_" + it.name).getAbsolutePath();
         it.status = ST_QUEUED;
-        items.put(it.id, it);
+        putItem(it.id, it);
         NimbusApp.add(ctx, "в очередь: " + it.name + " <- " + it.url);
         notifyChange(it);
         pool.execute(() -> run(it));
@@ -358,7 +391,7 @@ public class Downloader {
                     if (value != null && !value.equals("null") && value.length() >= 2)
                         got = value.substring(1, value.length() - 1)
                                 .replace("\\\"", "\"").replace("\\\\", "\\");
-                    DownloadItem it = items.get(id);
+                    DownloadItem it = getItem(id);
                     if (got == null || it == null || !isGenericName(it.name)) return;
                     if (it.status != ST_QUEUED && it.status != ST_RUNNING) {
                         NimbusApp.add(ctx, "имя из страницы пришло поздно: " + got);
@@ -366,7 +399,7 @@ public class Downloader {
                     }
                     String clean = got.replaceAll("[^\\w.\\- ]", "_");
                     if (clean.isEmpty() || clean.equals(it.name)) return;
-                    it.name = clean;
+                    it.name = clampName(clean);
                     NimbusApp.add(ctx, "имя из страницы: " + clean);
                     notifyChange(it);
                 } catch (Exception ignored) {}
@@ -488,7 +521,7 @@ public class Downloader {
 
             if (Boolean.TRUE.equals(cancelFlags.get(it.id))) {
                 deleteFile(it);
-                items.remove(it.id);
+                removeItem(it.id);
                 // UI обновляем без перепубликации уведомления: записи уже нет
                 for (Listener l : new ArrayList<>(listeners)) {
                     try { l.onChanged(it); } catch (Exception ignored) {}
@@ -647,7 +680,7 @@ public class Downloader {
                     finished[0] = true;
                     try { out[0].close(); } catch (Exception ignored) {}
                     deleteFile(it);
-                    items.remove(it.id);
+                    removeItem(it.id);
                     for (Listener l : new ArrayList<>(listeners)) {
                         try { l.onChanged(it); } catch (Exception ignored) {}
                     }
@@ -842,14 +875,14 @@ public class Downloader {
     }
 
     public void pause(long id) {
-        DownloadItem it = items.get(id);
+        DownloadItem it = getItem(id);
         // очередь тоже accepting flag: run() поймаст его на первой итерации
         if (it != null && (it.status == ST_RUNNING || it.status == ST_QUEUED))
             pauseFlags.put(id, true);
     }
 
     public void resume(long id) {
-        DownloadItem it = items.get(id);
+        DownloadItem it = getItem(id);
         if (it == null) return;
         if (it.status != ST_PAUSED && it.status != ST_ERROR) return;
         pauseFlags.remove(id);
@@ -859,7 +892,7 @@ public class Downloader {
     }
 
     public void cancel(long id) {
-        DownloadItem it = items.get(id);
+        DownloadItem it = getItem(id);
         if (it == null) return;
         NimbusApp.add(ctx, "отмена: " + it.name);
         if (it.status == ST_RUNNING) {
@@ -867,7 +900,7 @@ public class Downloader {
             pauseFlags.remove(id);
         } else {
             deleteByItem(it);
-            items.remove(id);
+            removeItem(id);
             notifyChange(it);
         }
     }
@@ -886,13 +919,13 @@ public class Downloader {
 
     public void clearFinished() {
         List<Long> done = new ArrayList<>();
-        for (DownloadItem it : items.values()) {
+        for (DownloadItem it : snapshotItems()) {
             if (it.status == ST_DONE || it.status == ST_ERROR) done.add(it.id);
         }
         for (Long id : done) {
-            DownloadItem it = items.get(id);
+            DownloadItem it = getItem(id);
             if (it != null) deleteByItem(it);
-            items.remove(id);
+            removeItem(id);
         }
         notifyChange(null);
     }
@@ -1101,7 +1134,7 @@ public class Downloader {
     }
 
     private void notifyChange(DownloadItem it) {
-        persist();
+        schedulePersist();
         notifyUi(it);
         for (Listener l : new ArrayList<>(listeners)) {
             try { l.onChanged(it); } catch (Exception ignored) {}

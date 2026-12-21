@@ -12,6 +12,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -33,6 +34,11 @@ public class SettingsActivity extends Activity {
     private final Map<String, String> engines = new LinkedHashMap<>();
     private LinearLayout chips;
     private SharedPreferences prefs;
+
+    @Override
+    public void onBackPressed() {
+        if (!Ui.morphFinish(this)) super.onBackPressed();
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -169,6 +175,31 @@ public class SettingsActivity extends Activity {
         col.addView(lists);
 
         // --- масштаб интерфейса ---
+        // --- Liquid Motion (3.7.0) ---
+        col.addView(section("Liquid Motion"));
+        addLq(col, "Интенсивность стекла", "lq_glass", 60);
+        addLq(col, "Упругость пружин", "lq_spring", 50);
+        addLq(col, "Скорость анимаций", "lq_speed", 50);
+        addLq(col, "Эластичность", "lq_elastic", 50);
+        addBlurHz(col);
+        final android.content.SharedPreferences lpx = getSharedPreferences(LiquidMotion.PREFS, MODE_PRIVATE);
+        final CheckBox rf = new CheckBox(this);
+        rf.setText("Преломление краёв стекла (Android 13+)");
+        rf.setChecked(lpx.getBoolean("lq_refract", true));
+        rf.setOnCheckedChangeListener((v, ch) -> lpx.edit().putBoolean("lq_refract", ch).apply());
+        col.addView(rf);
+        final CheckBox db = new CheckBox(this);
+        db.setText("Живой фон: обновлять размытие (Android 12+)");
+        db.setChecked(lpx.getBoolean("lq_dynblur", true));
+        db.setOnCheckedChangeListener((v, ch) -> lpx.edit().putBoolean("lq_dynblur", ch).apply());
+        col.addView(db);
+        final CheckBox hap = new CheckBox(this);
+        hap.setText("Виброотклик");
+        hap.setChecked(getSharedPreferences(LiquidMotion.PREFS, MODE_PRIVATE).getBoolean("lq_haptic", true));
+        hap.setOnCheckedChangeListener((v, ch) ->
+                getSharedPreferences(LiquidMotion.PREFS, MODE_PRIVATE).edit().putBoolean("lq_haptic", ch).apply());
+        col.addView(hap);
+
         col.addView(section("Масштаб интерфейса"));
         final TextView scLbl = section("100%");
         SeekBar sb = new SeekBar(this);
@@ -246,7 +277,8 @@ public class SettingsActivity extends Activity {
         Ui.actTheme(this); // 3.5.0
         setContentView(root);
         Ui.spawnConfetti(this); // 3.5.0 пасхалка
-        Ui.morphIn(this); // 3.6.0: экран растёт из иконки, которой его открыли
+        Ui.morphIn(this);
+        Ui.registerBack(this, () -> { if (!Ui.morphFinish(this)) finish(); }); // 3.6.0: экран растёт из иконки, которой его открыли
         drawChips();
     }
 
@@ -329,4 +361,44 @@ public class SettingsActivity extends Activity {
     }
 
     private int dp(float v) { return Ui.dp(this, v); }
+
+    private void addLq(final LinearLayout col, final String label, final String key, int def) {
+        final android.content.SharedPreferences lp = getSharedPreferences(LiquidMotion.PREFS, MODE_PRIVATE);
+        final TextView lbl = section(label + ": " + lp.getInt(key, def));
+        SeekBar sb = new SeekBar(this);
+        sb.setMax(100);
+        sb.setProgress(lp.getInt(key, def));
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
+                lbl.setText(label + ": " + p);
+                if (fromUser) lp.edit().putInt(key, p).apply();
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) {}
+            @Override public void onStopTrackingTouch(SeekBar s) {}
+        });
+        col.addView(lbl);
+        col.addView(sb);
+    }
+
+    /** Частота обновления blur: 15 / 30 / 60 Гц. */
+    private void addBlurHz(final LinearLayout col) {
+        final android.content.SharedPreferences lp = getSharedPreferences(LiquidMotion.PREFS, MODE_PRIVATE);
+        final int[] hz = {15, 30, 60};
+        int cur = lp.getInt("lq_blurhz", 30);
+        int idx = cur >= 60 ? 2 : (cur >= 30 ? 1 : 0);
+        final TextView lbl = section("Частота обновления blur: " + hz[idx] + " Гц");
+        SeekBar sb = new SeekBar(this);
+        sb.setMax(2);
+        sb.setProgress(idx);
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
+                lbl.setText("Частота обновления blur: " + hz[p] + " Гц");
+                if (fromUser) lp.edit().putInt("lq_blurhz", hz[p]).apply();
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) {}
+            @Override public void onStopTrackingTouch(SeekBar s) {}
+        });
+        col.addView(lbl);
+        col.addView(sb);
+    }
 }

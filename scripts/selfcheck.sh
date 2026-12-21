@@ -6,7 +6,7 @@ cd "$P" || exit 1
 [ -n "${ANDROID_ENV:-}" ] && source "$ANDROID_ENV"
 OUT_DIR="${OUT_DIR:-$P/dist}"
 PLAY_DIR="${NIMBUS_PLAY_DIR:-$HOME/play}"
-APK="$OUT_DIR/NimbusBrowser-v3.6.4.apk"
+APK="$OUT_DIR/NimbusBrowser-v3.7.6.apk"
 FAIL=0
 say() { printf '%s\n' "$*"; }
 bad() { say "FAIL: $*"; FAIL=1; }
@@ -87,7 +87,7 @@ grep -q "new ArrayList<>(items.values())" app/src/com/nimbus/browser/Downloader.
 if grep -q "progressNotification" app/src/com/nimbus/browser/Downloader.java; then bad "дубли уведомлений загрузок"; fi
 grep -q "Chrome/126" app/src/com/nimbus/browser/Downloader.java || bad "не браузерный User-Agent у загрузчика"
 grep -q "attachChipDrag" app/src/com/nimbus/browser/MainActivity.java || bad "нет кастомного drag&drop вкладок"
-grep -q "k == i || tabs.get(k).floating" app/src/com/nimbus/browser/TabManager.java || bad "select() гасит плавающее окно (чёрный экран, только звук)"
+grep -q "|| tk.floating" app/src/com/nimbus/browser/TabManager.java || bad "select() гасит плавающее окно (чёрный экран, только звук)"
 grep -q "public boolean floating" app/src/com/nimbus/browser/Tab.java || bad "нет флага floating у вкладки"
 grep -q "setPictureInPictureParams" app/src/com/nimbus/browser/MainActivity.java || bad "нет авто-PiP (autoEnter)"
 grep -q "enterPipLayout" app/src/com/nimbus/browser/FloatingPlayer.java || bad "нет PiP-раскладки плавающего окна"
@@ -223,7 +223,7 @@ grep -q "ghostAnchor" app/src/com/nimbus/browser/MainActivity.java || bad "не�
 grep -q "openMorphFrom" app/src/com/nimbus/browser/MainActivity.java || bad "нет обёртки морфа с призраком"
 test -f app/res/anim/hold.xml || bad "нет hold-анимации для морф-перехода"
 grep -q "R.anim.hold" app/src/com/nimbus/browser/Ui.java || bad "морф-переход не отключает window-фейды"
-grep -q "menuBtn.getWidth() / (float) menuPanel.getWidth()" app/src/com/nimbus/browser/MainActivity.java || bad "меню не растёт из размера «⋮»"
+grep -q "liquidPanel(menuPanel, menuBtn, true" app/src/com/nimbus/browser/MainActivity.java || bad "меню не растёт из размера «⋮»"
 
 # 21. развилка личный/официальный 3.6.2 (готовность к Play)
 grep -q "hasPermDecl" app/src/com/nimbus/browser/Downloader.java || bad "Downloader не различает флейвор установщика"
@@ -235,9 +235,9 @@ grep -q "nimbus-release.keystore" scripts/build.sh || bad "scripts/build.sh: н�
 [ -f "${NIMBUS_KEYSTORE_PROPS:-$HOME/nimbus-release-keystore.txt}" ] || bad "нет файла паролей keystore"
 [ -f "$PLAY_DIR/privacy-policy.html" ] || bad "нет политики конфиденциальности для Play"
 [ -f "$PLAY_DIR/PLAY-CHECKLIST.md" ] || bad "нет чек-листа Play"
-RAPK="$PLAY_DIR/NimbusBrowser-v3.6.4-release.apk"
+RAPK="$PLAY_DIR/NimbusBrowser-v3.7.6-release.apk"
 if [ -f "$RAPK" ]; then apksigner verify "$RAPK" >/dev/null 2>&1 || bad "релизный APK: подпись невалидна"; fi
-AAB="$PLAY_DIR/NimbusBrowser-v3.6.4-release.aab"
+AAB="$PLAY_DIR/NimbusBrowser-v3.7.6-release.aab"
 if [ -f "$AAB" ]; then unzip -l "$AAB" | grep -q "BundleConfig.pb" || bad "AAB: нет BundleConfig.pb"; fi
 
 # 22. понимание сайтов 3.6.3: выбор файлов и разрешения
