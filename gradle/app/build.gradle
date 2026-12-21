@@ -1,0 +1,65 @@
+// Официальная сборка Nimbus для Google Play: AAB, подписанный релизным ключом.
+// Исходники и ресурсы — общие с ручной сборкой (build.sh), дублей кода нет.
+plugins { id 'com.android.application' }
+
+// Пути к keystore берутся из переменных окружения (см. make-aab.sh), по умолчанию — из $HOME
+def home = System.getenv('HOME') ?: System.getProperty('user.home')
+def keystoreFile = System.getenv('NIMBUS_KEYSTORE') ?: "${home}/nimbus-release.keystore"
+def keystoreProps = System.getenv('NIMBUS_KEYSTORE_PROPS') ?: "${home}/nimbus-release-keystore.txt"
+
+def kprops = [:]
+new File(keystoreProps).eachLine { l ->
+    def m = (l =~ /^([a-z]+):\s+(.+)$/)
+    if (m.matches()) kprops[m[0][1]] = m[0][2]
+}
+
+android {
+    namespace 'com.nimbus.browser'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.nimbus.browser'
+        minSdk 26
+        targetSdk 36
+        versionCode 65
+        versionName '3.7.6'
+    }
+
+    signingConfigs {
+        release {
+            storeFile new File(keystoreFile)
+            storePassword kprops['storepass']
+            keyAlias kprops['alias']
+            keyPassword kprops['keypass']
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile file('AndroidManifest-stripped.xml')
+            java.srcDirs = ['../../app/src']
+            res.srcDirs = ['../../app/res']
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+// в одноразовой сборке AAB линтер не нужен — выключаем целиком
+tasks.matching { it.name.toLowerCase().contains('lint') }.configureEach { enabled = false }
