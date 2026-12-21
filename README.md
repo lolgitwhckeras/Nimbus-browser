@@ -17,7 +17,8 @@
 [⬇ Скачать APK](https://github.com/lolgitwhckeras/Nimbus-browser/releases/download/App/nimbusBrowser_v3.6.4-release.apk) ·
 [Политика конфиденциальности](https://github.com/lolgitwhckeras/Nimbus-browser/blob/main/privacy-policy.html) ·
 [История версий](CHANGELOG.md) ·
-[📣 Постер для постов](docs/poster.png)
+[📣 Постер для постов](docs/poster.png) ·
+[🎨 Портфолио и аватарки](portfolio/index.html)
 
 ## Возможности
 

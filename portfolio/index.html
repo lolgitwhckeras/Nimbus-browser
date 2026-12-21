@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nimbus — портфолио</title>
+  <meta name="description" content="Nimbus — браузер для Android без рекламы и трекинга. Исходники, сборка, роадмап.">
+  <link rel="icon" type="image/png" sizes="256x256" href="assets/avatars/nimbus-256.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="hero">
+    <img class="hero__avatar" src="assets/avatars/nimbus-circle-512.png" alt="Логотип Nimbus" width="128" height="128">
+    <p class="eyebrow">Открытый проект · Android · MIT</p>
+    <h1>Nimbus</h1>
+    <p class="lead">Лёгкий браузер на системном WebView: нативные вкладки, менеджер загрузок, плавающее видео и расширения на JSON. Ноль телеметрии.</p>
+    <nav class="cta" aria-label="Ссылки проекта">
+      <a class="btn btn--primary" href="https://github.com/lolgitwhckeras/Nimbus-browser/releases/download/App/nimbusBrowser_v3.6.4-release.apk">Скачать APK</a>
+      <a class="btn" href="https://github.com/lolgitwhckeras/Nimbus-browser">Исходники</a>
+      <a class="btn" href="https://github.com/lolgitwhckeras/Nimbus-browser/actions/workflows/ci.yml">CI</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="stats" aria-label="Ключевые цифры">
+      <div><strong>3.6.4</strong><span>версия</span></div>
+      <div><strong>0</strong><span>байт телеметрии</span></div>
+      <div><strong>1.6 МБ</strong><span>размер APK</span></div>
+      <div><strong>8.0+</strong><span>минимальный Android</span></div>
+    </section>
+
+    <section class="project">
+      <div class="project__head">
+        <img class="project__avatar" src="assets/avatars/nimbus-256.png" alt="" width="96" height="96">
+        <div>
+          <p class="eyebrow">Android · WebView · Java</p>
+          <h2>Nimbus Browser</h2>
+          <p>Браузер, в котором всё остаётся на устройстве. Анимации уровня флагманов и при этом минимум разрешений.</p>
+        </div>
+      </div>
+
+      <div class="grid">
+        <article class="card">
+          <h3>Просмотр</h3>
+          <ul>
+            <li>Вкладки с фавиконками и обзор сеткой</li>
+            <li>Плавающее видеоокно и Picture-in-Picture</li>
+            <li>Авто-рестарт упавшей вкладки</li>
+            <li>Масштаб и режим версии для ПК</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Загрузки</h3>
+          <ul>
+            <li>Пауза и продолжение через HTTP Range</li>
+            <li>Пилюля прогресса внизу экрана</li>
+            <li>Сохранение незавершённых загрузок</li>
+            <li>Публикация в папку «Загрузки»</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Приватность</h3>
+          <ul>
+            <li>Без рекламы, аналитики и трекинга</li>
+            <li>Только http/https, mixed-контент заблокирован</li>
+            <li>Веб-отладка выключена, file-доступ запрещён</li>
+            <li>Приватное хранилище, allowBackup=false</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Расширения</h3>
+          <ul>
+            <li>CSS и JS-темы через простой JSON</li>
+            <li>Импорт из проводника, вкл/выкл без удаления</li>
+            <li>Палитра интерфейса и иконки меню</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="split">
+        <div class="card">
+          <h3>Как устроено</h3>
+          <ul class="tags">
+            <li>Java</li><li>Android SDK 36</li><li>aapt2 · d8 · apksigner</li><li>Gradle + AGP (AAB)</li><li>WebView</li><li>GitHub Actions</li>
+          </ul>
+          <p class="muted">Сборка без Gradle для личных APK: <code>scripts/build.sh</code>. Официальный AAB для Google Play: <code>scripts/make-aab.sh</code>. Перед выпуском запускается <code>scripts/selfcheck.sh</code>.</p>
+        </div>
+        <div class="card">
+          <h3>Дорожная карта</h3>
+          <ol class="roadmap">
+            <li class="done">3.0 — загрузки, уведомления, пилюля прогресса</li>
+            <li class="done">3.2 — нативный UI, меню-сетка, расширения</li>
+            <li class="done">3.3–3.4 — микроанимации, морф-переходы</li>
+            <li class="done">3.5 — пасхалки, светлая тема</li>
+            <li class="done">3.6 — морф «иконка → экран», security-аудит</li>
+            <li>3.7+ — производительность, темы, синхронизация вкладок</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="links">
+      <h2>Ссылки</h2>
+      <div class="link-grid">
+        <a href="https://github.com/lolgitwhckeras/Nimbus-browser/blob/main/CHANGELOG.md">История версий</a>
+        <a href="https://github.com/lolgitwhckeras/Nimbus-browser/blob/main/privacy-policy.html">Политика конфиденциальности</a>
+        <a href="https://github.com/lolgitwhckeras/Nimbus-browser/issues">Баги и идеи</a>
+        <a href="https://github.com/lolgitwhckeras/Nimbus-browser/blob/main/LICENSE">Лицензия MIT</a>
+      </div>
+    </section>
+
+    <section class="avatars">
+      <h2>Аватарки</h2>
+      <p class="muted">Готовые PNG с прозрачными углами, в папке <code>assets/avatars/</code>.</p>
+      <div class="avatar-row">
+        <figure><img src="assets/avatars/nimbus-512.png" alt="Nimbus 512" width="128" height="128"><figcaption>512 · скругление</figcaption></figure>
+        <figure><img src="assets/avatars/nimbus-256.png" alt="Nimbus 256" width="128" height="128"><figcaption>256 · скругление</figcaption></figure>
+        <figure><img src="assets/avatars/nimbus-128.png" alt="Nimbus 128" width="128" height="128"><figcaption>128 · скругление</figcaption></figure>
+        <figure><img src="assets/avatars/nimbus-circle-512.png" alt="Nimbus круг" width="128" height="128"><figcaption>512 · круг</figcaption></figure>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Nimbus © 2026 Nimbus Project · MIT</p>
+  </footer>
+</body>
+</html>
