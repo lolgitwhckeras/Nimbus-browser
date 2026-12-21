@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 3.3.0: анимации везде. Тема наследует системную Material-тёмную,
+         но добавляет Transition-анимации активити и «pop» для всех диалогов. -->
+    <style name="NimbusAppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <!-- 3.6.0: прозрачное окно — экраны «растут» из иконки поверх прошлого экрана -->
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@style/NimbusWindowAnim</item>
+        <item name="android:alertDialogTheme">@style/NimbusDialog</item>
+    </style>
+
+    <style name="NimbusWindowAnim">
+        <item name="android:activityOpenEnterAnimation">@anim/act_open</item>
+        <item name="android:activityOpenExitAnimation">@anim/fade_out</item>
+        <item name="android:activityCloseEnterAnimation">@anim/fade_in</item>
+        <item name="android:activityCloseExitAnimation">@anim/act_close</item>
+    </style>
+
+    <style name="NimbusDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowAnimationStyle">@style/NimbusDialogAnim</item>
+    </style>
+
+    <style name="NimbusDialogAnim">
+        <item name="android:windowEnterAnimation">@anim/dialog_pop_in</item>
+        <item name="android:windowExitAnimation">@anim/dialog_pop_out</item>
+    </style>
+
+    <!-- 3.5.0 пасхалка: светлая версия темы (диалоги тоже светлые) -->
+    <style name="NimbusAppThemeLight" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@style/NimbusWindowAnim</item>
+        <item name="android:alertDialogTheme">@style/NimbusDialogLight</item>
+    </style>
+
+    <style name="NimbusDialogLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowAnimationStyle">@style/NimbusDialogAnim</item>
+    </style>
+</resources>

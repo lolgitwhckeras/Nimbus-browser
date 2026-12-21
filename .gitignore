@@ -1,0 +1,25 @@
+# Сборка и артефакты
+build/
+dist/
+.gradle/
+gradle/app/build/
+gradle/app/AndroidManifest-stripped.xml
+*.apk
+*.aab
+*.idsig
+
+# Локальные настройки окружения (пути к SDK у каждого свои)
+local.properties
+
+# Ключи и пароли — никогда в git
+*.keystore
+*.jks
+debug.keystore
+*-keystore.txt
+nimbus-browser-src*.zip
+
+# IDE и ОС
+.idea/
+.vscode/
+*.iml
+.DS_Store

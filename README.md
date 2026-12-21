@@ -7,6 +7,7 @@
 ![target](https://img.shields.io/badge/target%20SDK-36-4285F4?style=flat-square)
 ![size](https://img.shields.io/badge/APK-1.6%20MB-9AA0A6?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)
+![CI](https://github.com/lolgitwhckeras/Nimbus-browser/actions/workflows/ci.yml/badge.svg)
 ![telemetry](https://img.shields.io/badge/telemetry-0%20bytes-FA3E1E?style=flat-square)
 
 **Nimbus** — лёгкий браузер для Android на базе системного WebView: нативные вкладки,
@@ -59,7 +60,7 @@
 ## Установка
 
 1. Скачай APK из [релиза](https://github.com/lolgitwhckeras/Nimbus-browser/releases/download/App/nimbusBrowser_v3.6.4-release.apk)
-   или из корня репо: [NimbusBrowser-v3.6.4-release.apk](https://github.com/lolgitwhckeras/Nimbus-browser/raw/main/NimbusBrowser-v3.6.4-release.apk).
+   (APK не хранится в репозитории — бинарники живут в Releases).
 2. Разреши установку из этого источника, если система спросит.
 3. Обновления ставятся тем же способом поверх — данные и расширения сохраняются.
 
@@ -94,6 +95,18 @@ bash make-aab.sh        # AAB для Google Play (Gradle 8.9 + AGP, первый
 bash selfcheck.sh       # самопроверка: версии, якоря кода, подпись, выравнивание
 ```
 
+Пути настраиваются переменными окружения, а не правкой скриптов:
+
+| Переменная | Что делает | По умолчанию |
+|---|---|---|
+| `ANDROID_HOME` | Android SDK (platform 36, build-tools 37.0.0) | обязательна |
+| `ANDROID_ENV` | файл, который подключается перед сборкой | — |
+| `OUT_DIR` | куда класть APK/AAB | `./dist` |
+| `NIMBUS_KEYSTORE` / `NIMBUS_KEYSTORE_PROPS` | релизный keystore и файл паролей | `~/nimbus-release.keystore` и `~/nimbus-release-keystore.txt` |
+
+Личная сборка создаёт стандартный debug-ключ автоматически. Каждый push и PR проверяется
+в [CI](.github/workflows/ci.yml): синтаксис скриптов, XML, согласованность версий и сборка APK.
+
 Релизный ключ в репозитории не хранится. Для локальной сборки хватит debug-ключа
 (`keytool -genkeypair` или любой другой); для публикаций — свой keystore и пароли
 в отдельном файле, как в `build.sh release`.
@@ -107,6 +120,7 @@ AndroidManifest.xml       официальный манифест (без уст
 AndroidManifest-dev.xml   манифест личной сборки
 build.sh · make-aab.sh · selfcheck.sh
 gradle/                   Gradle-проект для сборки AAB
+.github/workflows/ci.yml CI: проверки и сборка личного APK
 docs/                     баннер и скриншоты
 ```
 
@@ -142,6 +156,4 @@ content blocked, file access denied. Grab the APK from
 
 ## Контакты
 
-- Telegram: <канал / @ник>
-- Email: <почта>
 - Баги и идеи: [Issues](https://github.com/lolgitwhckeras/Nimbus-browser/issues)
