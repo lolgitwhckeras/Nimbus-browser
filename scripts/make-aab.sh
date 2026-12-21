@@ -1,14 +1,14 @@
 #!/bin/bash
 # Официальный .aab для Google Play: Gradle 8.9 + AGP 8.7.3.
 # Кэши Gradle/AGP — в /var/tmp (вне репозитория).
-# Исходники общие с ручной сборкой (build.sh) — кода нет дублей:
+# Исходники общие с ручной сборкой (scripts/build.sh) — кода нет дублей:
 # манифест копируется без package/versionCode/versionName (они в app/build.gradle).
 #
 # Переменные окружения (необязательно): ANDROID_HOME, ANDROID_ENV, OUT_DIR,
 # NIMBUS_KEYSTORE, NIMBUS_KEYSTORE_PROPS — см. build.sh.
 set -euo pipefail
 
-P="$(cd "$(dirname "$0")" && pwd)"
+P="$(cd "$(dirname "$0")/.." && pwd)"
 [ -n "${ANDROID_ENV:-}" ] && source "$ANDROID_ENV"
 : "${ANDROID_HOME:?ANDROID_HOME не задан (путь к Android SDK)}"
 OUT_DIR="${OUT_DIR:-$P/dist}"
@@ -29,7 +29,7 @@ mkdir -p gradle/app
 sed -e '/package="com.nimbus.browser"/d' \
     -e 's/ *android:versionCode="[0-9]*"//' \
     -e 's/ *android:versionName="[^"]*"//' \
-    AndroidManifest.xml > gradle/app/AndroidManifest-stripped.xml
+    "$P/app/AndroidManifest.xml" > gradle/app/AndroidManifest-stripped.xml
 cd gradle
 
 "$G" --no-daemon :app:bundleRelease

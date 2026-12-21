@@ -18,7 +18,7 @@ jobs:
 
       - name: bash -n для всех скриптов
         run: |
-          for f in *.sh; do bash -n "$f"; echo "ok $f"; done
+          for f in scripts/*.sh; do bash -n "$f"; echo "ok $f"; done
 
       - name: Манифесты и ресурсы — валидный XML
         run: |
@@ -30,12 +30,12 @@ jobs:
           print(f'ok: {len(files)} XML-файлов')
           PY
 
-      - name: Версии в манифесте и build.sh совпадают
+      - name: Версии в манифесте и scripts/build.sh совпадают
         run: |
-          vc=$(grep -o 'android:versionCode="[0-9]*"' AndroidManifest.xml | grep -o '[0-9]*')
-          vc2=$(grep -o -- '--version-code [0-9]*' build.sh | grep -o '[0-9]*')
-          vn=$(grep -o 'android:versionName="[^"]*"' AndroidManifest.xml | cut -d'"' -f2)
-          vn2=$(grep -o -- '--version-name [^ ]*' build.sh | cut -d' ' -f2)
+          vc=$(grep -o 'android:versionCode="[0-9]*"' app/AndroidManifest.xml | grep -o '[0-9]*')
+          vc2=$(grep -o -- '--version-code [0-9]*' scripts/build.sh | grep -o '[0-9]*')
+          vn=$(grep -o 'android:versionName="[^"]*"' app/AndroidManifest.xml | cut -d'"' -f2)
+          vn2=$(grep -o -- '--version-name [^ ]*' scripts/build.sh | cut -d' ' -f2)
           [ "$vc" = "$vc2" ] || { echo "versionCode: manifest=$vc build=$vc2"; exit 1; }
           [ "$vn" = "$vn2" ] || { echo "versionName: manifest=$vn build=$vn2"; exit 1; }
           echo "ok: versionCode=$vc versionName=$vn"
@@ -60,10 +60,10 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platforms;android-36" "build-tools;37.0.0"
 
-      - name: Сборка (build.sh personal)
+      - name: Сборка (scripts/build.sh personal)
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
-        run: bash build.sh
+        run: bash scripts/build.sh
 
       - uses: actions/upload-artifact@v4
         with:

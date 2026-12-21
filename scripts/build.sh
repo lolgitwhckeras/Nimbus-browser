@@ -1,9 +1,9 @@
 #!/bin/bash
 # Сборка Nimbus Browser без Gradle: aapt2 + javac + d8 + zipalign + apksigner
 # Использование:
-#   bash build.sh          — ЛИЧНАЯ сборка (debug-ключ; ставится поверх старой)
-#   bash build.sh release  — ОФИЦИАЛЬНАЯ (релизный ключ; APK для теста/раздачи)
-# Официальный .aab для Google Play — отдельный скрипт: bash make-aab.sh
+#   bash scripts/build.sh          — ЛИЧНАЯ сборка (debug-ключ; ставится поверх старой)
+#   bash scripts/build.sh release  — ОФИЦИАЛЬНАЯ (релизный ключ; APK для теста/раздачи)
+# Официальный .aab для Google Play — отдельный скрипт: bash scripts/make-aab.sh
 #
 # Настройка через переменные окружения (всё необязательно):
 #   ANDROID_HOME    — путь к Android SDK (нужны platforms;android-36, build-tools;37.0.0)
@@ -14,7 +14,7 @@
 #                     (по умолчанию $HOME/nimbus-release.keystore и $HOME/nimbus-release-keystore.txt)
 set -euo pipefail
 
-P="$(cd "$(dirname "$0")" && pwd)"
+P="$(cd "$(dirname "$0")/.." && pwd)"
 [ -n "${ANDROID_ENV:-}" ] && source "$ANDROID_ENV"
 : "${ANDROID_HOME:?ANDROID_HOME не задан (путь к Android SDK)}"
 
@@ -28,7 +28,7 @@ OUT_DIR="${OUT_DIR:-$P/dist}"
 mkdir -p "$OUT_DIR"
 case "$FLAVOR" in
   personal)
-    MAN="$P/AndroidManifest-dev.xml"
+    MAN="$P/app/AndroidManifest-dev.xml"
     OUT="$OUT_DIR/NimbusBrowser-v3.6.4.apk"
     KS="$P/debug.keystore"; KSP=android; KA=androiddebugkey
     if [ ! -f "$KS" ]; then
@@ -38,7 +38,7 @@ case "$FLAVOR" in
         -dname "CN=Android Debug,O=Android,C=US" >/dev/null
     fi ;;
   release)
-    MAN="$P/AndroidManifest.xml"
+    MAN="$P/app/AndroidManifest.xml"
     OUT="$OUT_DIR/NimbusBrowser-v3.6.4-release.apk"
     KF="${NIMBUS_KEYSTORE_PROPS:-$HOME/nimbus-release-keystore.txt}"
     KS="${NIMBUS_KEYSTORE:-$HOME/nimbus-release.keystore}"
@@ -53,7 +53,7 @@ rm -rf "$B"
 mkdir -p "$B/gen" "$B/classes" "$B/dex"
 
 echo "== aapt2 compile =="
-"$BT/aapt2" compile --dir "$P/res" -o "$B/res.zip"
+"$BT/aapt2" compile --dir "$P/app/res" -o "$B/res.zip"
 
 echo "== aapt2 link ($FLAVOR) =="
 "$BT/aapt2" link -o "$B/unsigned.apk" -I "$AJ" \
@@ -66,7 +66,7 @@ echo "== aapt2 link ($FLAVOR) =="
 echo "== javac =="
 javac -source 11 -target 11 -encoding UTF-8 -nowarn \
   -classpath "$AJ" -d "$B/classes" \
-  $(find "$P/src" "$B/gen" -name '*.java')
+  $(find "$P/app/src" "$B/gen" -name '*.java')
 
 echo "== d8 =="
 "$BT/d8" --min-api 26 --lib "$AJ" --output "$B/dex" \

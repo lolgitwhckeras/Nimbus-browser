@@ -17,7 +17,7 @@
 [⬇ Скачать APK](https://github.com/lolgitwhckeras/Nimbus-browser/releases/download/App/nimbusBrowser_v3.6.4-release.apk) ·
 [Политика конфиденциальности](https://github.com/lolgitwhckeras/Nimbus-browser/blob/main/privacy-policy.html) ·
 [История версий](CHANGELOG.md) ·
-[📣 Постер для постов](poster.png)
+[📣 Постер для постов](docs/poster.png)
 
 ## Возможности
 
@@ -89,10 +89,10 @@
 export ANDROID_HOME=/path/to/android-sdk
 export JAVA_HOME=/path/to/jdk17
 
-bash build.sh           # личный APK (debug-ключ, ставится поверх старых сборок)
-bash build.sh release   # официальный APK (нужен свой релизный keystore)
-bash make-aab.sh        # AAB для Google Play (Gradle 8.9 + AGP, первый запуск качает)
-bash selfcheck.sh       # самопроверка: версии, якоря кода, подпись, выравнивание
+bash scripts/build.sh           # личный APK (debug-ключ, ставится поверх старых сборок)
+bash scripts/build.sh release   # официальный APK (нужен свой релизный keystore)
+bash scripts/make-aab.sh        # AAB для Google Play (Gradle 8.9 + AGP, первый запуск качает)
+bash scripts/selfcheck.sh      # самопроверка: версии, якоря кода, подпись, выравнивание
 ```
 
 Пути настраиваются переменными окружения, а не правкой скриптов:
@@ -109,19 +109,25 @@ bash selfcheck.sh       # самопроверка: версии, якоря к�
 
 Релизный ключ в репозитории не хранится. Для локальной сборки хватит debug-ключа
 (`keytool -genkeypair` или любой другой); для публикаций — свой keystore и пароли
-в отдельном файле, как в `build.sh release`.
+в отдельном файле, как в `scripts/build.sh release`.
 
 ## Структура
 
 ```
-src/com/nimbus/browser/   Java-код: MainActivity, TabManager, Downloader, Ui, ...
-res/                      темы, анимации, иконки, адаптивная иконка
-AndroidManifest.xml       официальный манифест (без установочных разрешений)
-AndroidManifest-dev.xml   манифест личной сборки
-build.sh · make-aab.sh · selfcheck.sh
+app/
+  src/com/nimbus/browser/ Java-код: MainActivity, TabManager, Downloader, Ui, ...
+  res/                    темы, анимации, иконки, адаптивная иконка
+  AndroidManifest.xml     официальный манифест (без установочных разрешений)
+  AndroidManifest-dev.xml манифест личной сборки
+scripts/
+  build.sh                сборка APK (личная / release)
+  make-aab.sh             сборка AAB для Google Play
+  selfcheck.sh            самопроверка перед выпуском
+  recover-toolchain.sh    восстановление Android-тулчейна
 gradle/                   Gradle-проект для сборки AAB
-.github/workflows/ci.yml CI: проверки и сборка личного APK
-docs/                     баннер и скриншоты
+docs/                     баннер, иконка, постер
+privacy-policy.html       политика конфиденциальности (публичный URL)
+.github/workflows/ci.yml  CI: проверки и сборка личного APK
 ```
 
 ## Дорожная карта
@@ -152,7 +158,7 @@ floating video + PiP, download manager with pause/resume, dark/light themes
 with an easter egg, CSS/JS extensions via JSON, flagship morph animations.
 Security-audited in 3.6.4: web debugging off, web-only URL schemes, mixed
 content blocked, file access denied. Grab the APK from
-[here](https://github.com/lolgitwhckeras/Nimbus-browser/releases/download/App/nimbusBrowser_v3.6.4-release.apk), build from source with `build.sh`, MIT licensed.
+[here](https://github.com/lolgitwhckeras/Nimbus-browser/releases/download/App/nimbusBrowser_v3.6.4-release.apk), build from source with `scripts/build.sh`, MIT licensed.
 
 ## Контакты
 

@@ -50,8 +50,8 @@ android {
     sourceSets {
         main {
             manifest.srcFile file('AndroidManifest-stripped.xml')
-            java.srcDirs = ['../../src']
-            res.srcDirs = ['../../res']
+            java.srcDirs = ['../../app/src']
+            res.srcDirs = ['../../app/res']
         }
     }
 
