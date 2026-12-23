@@ -1,7 +1,8 @@
-https://github.com/tivaiisa/Nimbus-browser/blob/main/poster.png
+![Nimbus banner](docs/banner.png)
+
 # Nimbus — браузер без рекламы и слежки
 
-![version](https://img.shields.io/badge/version-3.6.4-FA3E1E?style=flat-square)
+![version](https://img.shields.io/badge/version-3.7.6-FA3E1E?style=flat-square)
 ![android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![target](https://img.shields.io/badge/target%20SDK-36-4285F4?style=flat-square)
 ![size](https://img.shields.io/badge/APK-1.6%20MB-9AA0A6?style=flat-square)
@@ -12,10 +13,33 @@ https://github.com/tivaiisa/Nimbus-browser/blob/main/poster.png
 загрузки, флагманские анимации и расширения. Без рекламы, аналитики и трекинга —
 все данные живут только на твоём устройстве.
 
-[⬇ Скачать APK](https://github.com/lolgitwhckeras/Nimbus-browser/releases/download/App/nimbusBrowser_v3.6.4-release.apk) ·
-[Политика конфиденциальности](https://github.com/lolgitwhckeras/Nimbus-browser/blob/main/privacy-policy.html) ·
+[⬇ Скачать APK](https://github.com/tivaiisa/Nimbus-browser/raw/main/NimbusBrowser-v3.7.6-release.apk) ·
+[Политика конфиденциальности](privacy-policy.html) ·
 [История версий](CHANGELOG.md) ·
 [📣 Постер для постов](poster.png)
+
+## Новое в 3.7.6
+
+- 🐛 **Пофикшен баг с бесконечно длинными именами файлов в загрузках**: имя из ссылки
+  или заголовка страницы могло быть очень длинным и без пробелов — экран «Загрузки»
+  зависал на 2,7 с, пока измерял такой текст. Теперь имя ограничено 120 символами
+  (расширение сохраняется), строки списка — не длиннее 200. Ограничение действует
+  и для старых загрузок при восстановлении списка.
+- ✨ **Улучшенные анимации — Liquid Motion**: меню, обзор вкладок, плеер и экраны
+  открываются и закрываются «жидкой» поверхностью — морф из реального якоря
+  (кнопка «⋮», чип вкладки, иконка), четыре угла панели на независимых пружинах,
+  прерывание с сохранением скорости; стекло с размытием (`RenderEffect`) и
+  преломлением краёв (AGSL-шейдер). Интенсивность, упругость и скорость настраиваются
+  в разделе «Liquid Motion».
+
+## Скриншоты
+
+| Главная | Меню | Загрузки |
+|---------|------|----------|
+| <img src="docs/screenshots/home.png" width="270"> | <img src="docs/screenshots/menu.png" width="270"> | <img src="docs/screenshots/downloads.png" width="270"> |
+
+> Иллюстративные превью, отрисованные в палитре приложения (не снимки с устройства).
+> Перегенерировать: `python3 docs/screenshots/generate.py` (нужен Python + Pillow).
 
 ## Возможности
 
@@ -31,6 +55,7 @@ https://github.com/tivaiisa/Nimbus-browser/blob/main/poster.png
 - Сниффинг ссылок и имён файлов со страницы, браузерный User-Agent
 
 **Интерфейс и анимации**
+- Liquid Motion: «жидкий» морф экранов из иконки/меню — пружинные углы, стекло с размытием и преломлением
 - Морф-переходы: экраны вырастают из иконки, меню — из кнопки «⋮»
 - Посимвольные анимации заголовков, бегущая линия загрузки, пружинки нажатий
 - Тёмная и светлая темы, force-dark для сайтов
@@ -46,19 +71,10 @@ https://github.com/tivaiisa/Nimbus-browser/blob/main/poster.png
 - Подключаемые CSS/JS-темы и твики интерфейса через JSON-файлы
 - Импорт: меню → «Расширения» → «＋ Импорт»
 
-## Скриншоты
-
-<!-- Конвенция файлов: docs/screenshots/home.png, menu.png, downloads.png.
-     Скриншоты с устройства — оформить в карточки и вставить ссылки. -->
-<!-- После включения Pages политика также доступна по https://lolgitwhckeras.github.io/Nimbus-browser/privacy-policy.html -->
-| Главная | Меню | Загрузки |
-|---------|------|----------|
-| _скоро_ | _скоро_ | _скоро_ |
-
 ## Установка
 
-1. Скачай APK из [релиза](https://github.com/lolgitwhckeras/Nimbus-browser/releases/download/App/nimbusBrowser_v3.6.4-release.apk)
-   или из корня репо: [NimbusBrowser-v3.6.4-release.apk](https://github.com/lolgitwhckeras/Nimbus-browser/raw/main/NimbusBrowser-v3.6.4-release.apk).
+1. Скачай APK: [NimbusBrowser-v3.7.6-release.apk](https://github.com/tivaiisa/Nimbus-browser/raw/main/NimbusBrowser-v3.7.6-release.apk) —
+   файл лежит в корне репозитория.
 2. Разреши установку из этого источника, если система спросит.
 3. Обновления ставятся тем же способом поверх — данные и расширения сохраняются.
 
@@ -116,7 +132,9 @@ docs/                     баннер и скриншоты
 - [x] 3.3–3.4 — микроанимации, морф-переходы, линии загрузки
 - [x] 3.5 — пасхалки, светлая тема, конфетти
 - [x] 3.6 — морф «иконка → экран», security-аудит
-- [ ] 3.7+ — производительность, больше тем, синхронизация вкладок
+- [x] 3.7 — Liquid Motion: жидкий морф, стекло с размытием и преломлением, Extension Engine 2.0
+- [x] 3.7.6 — хотфикс зависания «Загрузок» из-за бесконечно длинных имён файлов
+- [ ] 3.8+ — производительность, больше тем, синхронизация вкладок
 
 ## Почему Nimbus
 
@@ -135,12 +153,14 @@ Nimbus is a lightweight Android browser (system WebView based) with **zero
 telemetry**: no ads, no analytics, no tracking. Native tabs with favicons,
 floating video + PiP, download manager with pause/resume, dark/light themes
 with an easter egg, CSS/JS extensions via JSON, flagship morph animations.
-Security-audited in 3.6.4: web debugging off, web-only URL schemes, mixed
-content blocked, file access denied. Grab the APK from
-[here](https://github.com/lolgitwhckeras/Nimbus-browser/releases/download/App/nimbusBrowser_v3.6.4-release.apk), build from source with `build.sh`, MIT licensed.
+Security-audited in 3.6.4, Liquid Motion animations in 3.7, download-name freeze
+hotfix in 3.7.6. Grab the APK from
+[the repo root](https://github.com/tivaiisa/Nimbus-browser/raw/main/NimbusBrowser-v3.7.6-release.apk),
+build from source with `build.sh`, MIT licensed.
 
 ## Контакты
 
-- Telegram: <канал / @ник>
-- Email: <почта>
-- Баги и идеи: [Issues](https://github.com/lolgitwhckeras/Nimbus-browser/issues)
+- Баги и идеи: [Issues](https://github.com/tivaiisa/Nimbus-browser/issues)
+
+<!-- Если когда-нибудь включишь GitHub Pages, политика будет доступна
+     по https://tivaiisa.github.io/Nimbus-browser/privacy-policy.html -->
