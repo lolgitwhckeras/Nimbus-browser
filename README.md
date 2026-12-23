@@ -1,5 +1,4 @@
-![Nimbus banner](docs/banner.png)
-
+https://github.com/tivaiisa/Nimbus-browser/blob/main/poster.png
 # Nimbus — браузер без рекламы и слежки
 
 ![version](https://img.shields.io/badge/version-3.6.4-FA3E1E?style=flat-square)
