@@ -1,0 +1,18 @@
+# Локальные пути Android SDK / JDK
+gradle/local.properties
+android-env.sh
+
+# Секреты: релизный ключ и его пароли не должны попадать в git
+nimbus-release.keystore*
+*-keystore*.txt
+
+# Артефакты сборки
+.gradle/
+build/
+play/
+*.apk.idsig
+*.aab
+
+# Служебное
+.DS_Store
+Thumbs.db

@@ -1,0 +1,332 @@
+package com.nimbus.browser;
+
+import android.app.Activity;
+import android.content.SharedPreferences;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.CookieManager;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Настройки: поисковик (по умолчанию Яндекс), домашняя страница, режим ПК, чистка. */
+public class SettingsActivity extends Activity {
+
+    public static final String PREFS = "nimbus_settings";
+    public static final String DEFAULT_ENGINE = "https://yandex.ru/search/?text=%s";
+
+    private final Map<String, String> engines = new LinkedHashMap<>();
+    private LinearLayout chips;
+    private SharedPreferences prefs;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        engines.put("Яндекс", DEFAULT_ENGINE);
+        engines.put("Google", "https://www.google.com/search?q=%s");
+        engines.put("Bing", "https://www.bing.com/search?q=%s");
+        engines.put("DuckDuckGo", "https://duckduckgo.com/?q=%s");
+
+        getWindow().setStatusBarColor(Ui.BG);
+        getWindow().setNavigationBarColor(Ui.SURF);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Ui.BG);
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setBackgroundColor(Ui.SURF);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+        TextView back = btn("←", 20);
+        back.setOnClickListener(v -> finish());
+        TextView title = section("Настройки");
+        title.setTextSize(18);
+        title.setTypeface(null, Typeface.BOLD);
+        bar.addView(back);
+        bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        root.addView(bar);
+
+        ScrollView sv = new ScrollView(this);
+        sv.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), dp(16), dp(16), dp(24));
+
+        // --- поисковая система ---
+        col.addView(section("Поисковая система"));
+        chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        col.addView(chips, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // --- домашняя страница ---
+        col.addView(section("Домашняя страница"));
+        LinearLayout homeRow = new LinearLayout(this);
+        homeRow.setOrientation(LinearLayout.HORIZONTAL);
+        EditText home = new EditText(this);
+        home.setText(prefs.getString("homepage", TabManager.HOME));
+        home.setTextColor(Ui.TXT);
+        home.setHintTextColor(Ui.TXT2);
+        home.setSingleLine(true);
+        home.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable hbg = new GradientDrawable();
+        hbg.setColor(Ui.SURF2);
+        hbg.setCornerRadius(dp(10));
+        home.setBackground(hbg);
+        Button save = new Button(this);
+        save.setText("Сохранить");
+        save.setAllCaps(false);
+        save.setOnClickListener(v -> {
+            prefs.edit().putString("homepage", home.getText().toString().trim()).apply();
+            Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show();
+        });
+        homeRow.addView(home, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        homeRow.addView(save);
+        col.addView(homeRow);
+
+        // --- режим ПК ---
+        Switch desk = new Switch(this);
+        desk.setText("Версия сайта для ПК");
+        desk.setTextColor(Ui.TXT);
+        desk.setChecked(prefs.getBoolean("desktop", false));
+        desk.setOnCheckedChangeListener((v, ch) ->
+                prefs.edit().putBoolean("desktop", ch).apply());
+        LinearLayout deskRow = new LinearLayout(this);
+        deskRow.setOrientation(LinearLayout.HORIZONTAL);
+        deskRow.setGravity(Gravity.CENTER_VERTICAL);
+        deskRow.addView(desk, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        col.addView(deskRow);
+
+        // --- блокировка рекламы ---
+        Switch ads = new Switch(this);
+        ads.setText("Блокировка рекламы (фильтр доменов + скрытие блоков)");
+        ads.setTextColor(Ui.TXT);
+        ads.setChecked(prefs.getBoolean("blockads", false));
+        ads.setOnCheckedChangeListener((v, ch) ->
+                prefs.edit().putBoolean("blockads", ch).apply());
+        LinearLayout adsRow = new LinearLayout(this);
+        adsRow.setOrientation(LinearLayout.HORIZONTAL);
+        adsRow.setGravity(Gravity.CENTER_VERTICAL);
+        adsRow.addView(ads, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        col.addView(adsRow);
+
+        // --- тёмное оформление сайтов ---
+        Switch fd = new Switch(this);
+        fd.setText("Тёмное оформление сайтов (algorithmic dark)");
+        fd.setTextColor(Ui.TXT);
+        fd.setChecked(prefs.getBoolean("forcedark", true));
+        fd.setOnCheckedChangeListener((v, ch) ->
+                prefs.edit().putBoolean("forcedark", ch).apply());
+        LinearLayout fdRow = new LinearLayout(this);
+        fdRow.setOrientation(LinearLayout.HORIZONTAL);
+        fdRow.setGravity(Gravity.CENTER_VERTICAL);
+        fdRow.addView(fd, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        col.addView(fdRow);
+
+        Button lists = new Button(this);
+        lists.setText("Списки фильтров (по одному URL на строку)");
+        lists.setAllCaps(false);
+        lists.setOnClickListener(v -> {
+            EditText le = new EditText(this);
+            le.setText(FilterEngine.get(this).lists());
+            le.setHint("https://...");
+            le.setTextColor(Ui.TXT);
+            le.setMinLines(4);
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Списки фильтров")
+                    .setView(le)
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Сохранить", (d, w) -> {
+                        FilterEngine.get(this).addLists(le.getText().toString());
+                        Toast.makeText(this, "Списки обновляются в фоне",
+                                Toast.LENGTH_SHORT).show();
+                    })
+                    .show();
+        });
+        col.addView(lists);
+
+        // --- масштаб интерфейса ---
+        col.addView(section("Масштаб интерфейса"));
+        final TextView scLbl = section("100%");
+        SeekBar sb = new SeekBar(this);
+        sb.setMax(6);
+        float cur = prefs.getFloat("uiscale", 1f);
+        sb.setProgress(Math.max(0, Math.min(6, Math.round((cur - 0.8f) / 0.1f))));
+        sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar s, int p, boolean fromUser) {
+                float v = 0.8f + p * 0.1f;
+                scLbl.setText(Math.round(v * 100) + "%");
+                if (fromUser) prefs.edit().putFloat("uiscale", v).apply();
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar s) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar s) {}
+        });
+        col.addView(sb);
+        col.addView(scLbl);
+
+        // --- масштаб страниц ---
+        col.addView(section("Масштаб страниц"));
+        final TextView pzLbl = section("100%");
+        SeekBar pz = new SeekBar(this);
+        pz.setMax(15);
+        int curZ = prefs.getInt("pagezoom", 100);
+        pz.setProgress(Math.max(0, Math.min(15, (curZ - 50) / 10)));
+        pz.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar s, int p, boolean fromUser) {
+                int v = 50 + p * 10;
+                pzLbl.setText(v + "%");
+                if (fromUser) prefs.edit().putInt("pagezoom", v).apply();
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar s) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar s) {}
+        });
+        col.addView(pz);
+        col.addView(pzLbl);
+
+        // --- чистка ---
+        Button clear = new Button(this);
+        clear.setText("Очистить кэш и куки");
+        clear.setAllCaps(false);
+        clear.setOnClickListener(v -> {
+            try {
+                CookieManager cm = CookieManager.getInstance();
+                cm.removeAllCookies(null);
+                cm.flush();
+            } catch (Exception ignored) {}
+            deleteDir(getCacheDir());
+            Toast.makeText(this, "Очищено", Toast.LENGTH_SHORT).show();
+        });
+        col.addView(clear);
+
+        TextView about = section("Nimbus 1.6 • личная открытая сборка\n"
+                + "Исходный код не обфусцирован, лежит рядом с APK.\n"
+                + "Поиск — Яндекс (только как поисковая строка, без scraping).\n"
+                + "Иконка оригинальная, ничего не копирует.");
+        about.setTextSize(12);
+        about.setPadding(0, dp(24), 0, 0);
+        col.addView(about);
+
+        sv.addView(col);
+        root.addView(sv);
+        // edge-to-edge: шапка под статус-бар не заезжает
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top = insets.getSystemWindowInsetTop();
+            int bottom = insets.getSystemWindowInsetBottom();
+            android.view.ViewGroup.MarginLayoutParams bl =
+                    (android.view.ViewGroup.MarginLayoutParams) bar.getLayoutParams();
+            bl.topMargin = top;
+            bar.setLayoutParams(bl);
+            col.setPadding(col.getPaddingLeft(), col.getPaddingTop(),
+                    col.getPaddingRight(), bottom + dp(16));
+            return insets;
+        });
+        Ui.actTheme(this); // 3.5.0
+        setContentView(root);
+        Ui.spawnConfetti(this); // 3.5.0 пасхалка
+        Ui.morphIn(this); // 3.6.0: экран растёт из иконки, которой его открыли
+        drawChips();
+    }
+
+    private void drawChips() {
+        chips.removeAllViews();
+        String cur = prefs.getString("engine", DEFAULT_ENGINE);
+        for (Map.Entry<String, String> e : engines.entrySet()) {
+            TextView c = new TextView(this);
+            c.setText(e.getKey());
+            c.setTextSize(13);
+            c.setGravity(Gravity.CENTER);
+            c.setClickable(true);
+            boolean sel = e.getValue().equals(cur);
+            c.setTextColor(sel ? 0xFFFFFFFF : Ui.TXT2);
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(sel ? Ui.ACC : Ui.SURF2);
+            g.setCornerRadius(dp(16));
+            c.setBackground(g);
+            int h = dp(34);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, h);
+            lp.setMargins(0, 0, dp(8), 0);
+            int w = dp(14 + e.getKey().length() * 9);
+            lp.width = Math.max(w, dp(70));
+            c.setLayoutParams(lp);
+            c.setOnClickListener(v -> {
+                prefs.edit().putString("engine", e.getValue()).apply();
+                drawChips();
+                if ("Яндекс".equals(e.getKey())) eggTap(); // 3.5.0 пасхалка
+            });
+            chips.addView(c);
+        }
+    }
+
+    private int eggTaps = 0;
+    private final Handler eggReset = new Handler(Looper.getMainLooper());
+
+    /** 3.5.0 пасхалка: три быстрых тапа по чипу «Яндекс» — светлая/тёмная тема
+     *  и салют конфетти. Счёт гаснет через 1.5 с без тапов. */
+    private void eggTap() {
+        eggReset.removeCallbacksAndMessages(null);
+        eggTaps++;
+        eggReset.postDelayed(() -> eggTaps = 0, 1500);
+        if (eggTaps < 3) return;
+        eggTaps = 0;
+        NimbusApp.add(this, "пасхалка: " + (Ui.light ? "возврат в тёмную тему" : "светлая тема + конфетти"));
+        Ui.setLight(!Ui.light, prefs);
+        Ui.confettiPending = true;
+        recreate();
+    }
+
+    private TextView section(String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextColor(Ui.TXT);
+        t.setTextSize(15);
+        t.setPadding(0, dp(12), 0, dp(10));
+        return t;
+    }
+
+    private TextView btn(String s, float size) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextColor(Ui.TXT);
+        t.setTextSize(size);
+        t.setGravity(Gravity.CENTER);
+        t.setClickable(true);
+        t.setLayoutParams(new LinearLayout.LayoutParams(dp(52),
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        return t;
+    }
+
+    private static void deleteDir(File d) {
+        if (d == null) return;
+        File[] ch = d.listFiles();
+        if (ch != null) for (File f : ch) {
+            if (f.isDirectory()) deleteDir(f);
+            else f.delete();
+        }
+    }
+
+    private int dp(float v) { return Ui.dp(this, v); }
+}

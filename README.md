@@ -1,4 +1,5 @@
-https://github.com/tivaiisa/Nimbus-browser/blob/main/poster.png
+![Nimbus banner](docs/banner.png)
+
 # Nimbus — браузер без рекламы и слежки
 
 ![version](https://img.shields.io/badge/version-3.6.4-FA3E1E?style=flat-square)
@@ -12,10 +13,19 @@ https://github.com/tivaiisa/Nimbus-browser/blob/main/poster.png
 загрузки, флагманские анимации и расширения. Без рекламы, аналитики и трекинга —
 все данные живут только на твоём устройстве.
 
-[⬇ Скачать APK](https://github.com/lolgitwhckeras/Nimbus-browser/releases/download/App/nimbusBrowser_v3.6.4-release.apk) ·
-[Политика конфиденциальности](https://github.com/lolgitwhckeras/Nimbus-browser/blob/main/privacy-policy.html) ·
+[⬇ Скачать APK](https://github.com/tivaiisa/Nimbus-browser/releases/download/App/nimbusBrowser_v3.6.4-release.apk) ·
+[Политика конфиденциальности](privacy-policy.html) ·
 [История версий](CHANGELOG.md) ·
 [📣 Постер для постов](poster.png)
+
+## Скриншоты
+
+| Главная | Меню | Загрузки |
+|---------|------|----------|
+| <img src="docs/screenshots/home.png" width="270"> | <img src="docs/screenshots/menu.png" width="270"> | <img src="docs/screenshots/downloads.png" width="270"> |
+
+> Иллюстративные превью, отрисованные в палитре приложения (не снимки с устройства).
+> Перегенерировать: `python3 docs/screenshots/generate.py` (нужен Python + Pillow).
 
 ## Возможности
 
@@ -46,19 +56,10 @@ https://github.com/tivaiisa/Nimbus-browser/blob/main/poster.png
 - Подключаемые CSS/JS-темы и твики интерфейса через JSON-файлы
 - Импорт: меню → «Расширения» → «＋ Импорт»
 
-## Скриншоты
-
-<!-- Конвенция файлов: docs/screenshots/home.png, menu.png, downloads.png.
-     Скриншоты с устройства — оформить в карточки и вставить ссылки. -->
-<!-- После включения Pages политика также доступна по https://lolgitwhckeras.github.io/Nimbus-browser/privacy-policy.html -->
-| Главная | Меню | Загрузки |
-|---------|------|----------|
-| _скоро_ | _скоро_ | _скоро_ |
-
 ## Установка
 
-1. Скачай APK из [релиза](https://github.com/lolgitwhckeras/Nimbus-browser/releases/download/App/nimbusBrowser_v3.6.4-release.apk)
-   или из корня репо: [NimbusBrowser-v3.6.4-release.apk](https://github.com/lolgitwhckeras/Nimbus-browser/raw/main/NimbusBrowser-v3.6.4-release.apk).
+1. Скачай APK из [релиза](https://github.com/tivaiisa/Nimbus-browser/releases/download/App/nimbusBrowser_v3.6.4-release.apk)
+   или из корня репо: [NimbusBrowser-v3.6.4-release.apk](NimbusBrowser-v3.6.4-release.apk).
 2. Разреши установку из этого источника, если система спросит.
 3. Обновления ставятся тем же способом поверх — данные и расширения сохраняются.
 
@@ -137,10 +138,12 @@ floating video + PiP, download manager with pause/resume, dark/light themes
 with an easter egg, CSS/JS extensions via JSON, flagship morph animations.
 Security-audited in 3.6.4: web debugging off, web-only URL schemes, mixed
 content blocked, file access denied. Grab the APK from
-[here](https://github.com/lolgitwhckeras/Nimbus-browser/releases/download/App/nimbusBrowser_v3.6.4-release.apk), build from source with `build.sh`, MIT licensed.
+[the release](https://github.com/tivaiisa/Nimbus-browser/releases/download/App/nimbusBrowser_v3.6.4-release.apk),
+build from source with `build.sh`, MIT licensed.
 
 ## Контакты
 
-- Telegram: <канал / @ник>
-- Email: <почта>
-- Баги и идеи: [Issues](https://github.com/lolgitwhckeras/Nimbus-browser/issues)
+- Баги и идеи: [Issues](https://github.com/tivaiisa/Nimbus-browser/issues)
+
+<!-- Если когда-нибудь включишь GitHub Pages, политика будет доступна
+     по https://tivaiisa.github.io/Nimbus-browser/privacy-policy.html -->
