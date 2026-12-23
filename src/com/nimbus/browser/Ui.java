@@ -39,18 +39,60 @@ public final class Ui {
 
     /** Переключение палитры; сохраняется в prefs, ACC2 подстраивается под тему. */
     public static void setLight(boolean on, android.content.SharedPreferences p) {
-        light = on;
-        int[] c = on ? LIGHT : DARK;
+        setTheme(on ? 1 : 0, p);   // 3.8.1: ночная и светлая — это пресеты 0 и 1
+    }
+
+    /** 3.8.1–3.8.5: пресеты тем. Порядок цветов: акцент, фон, поверхность, поверхность 2, текст, второй текст, акцент 2. */
+    public static final String[] THEME_NAMES = {
+        "Ночная", "Светлая", "Океан", "Лес", "Янтарь", "OLED Black", "Deep Purple", "Gamer RGB", "Свои цвета"};
+    public static final int RGB = 7;      // тема Gamer RGB: радуга
+    public static final int CUSTOM = 8;   // свои цвета (из prefs custom_acc / custom_bg / custom_surf)
+    private static final int[][] THEME_COLORS = {
+        {0xFFFA3E1E, 0xFF10131A, 0xFF191D26, 0xFF232937, 0xFFE9ECF2, 0xFF98A2B3, 0xFFFFC24A},
+        {0xFFFA3E1E, 0xFFF2F4F8, 0xFFFFFFFF, 0xFFE6EAF1, 0xFF171B23, 0xFF5B6573, 0xFFC77700},
+        {0xFF2BB3FF, 0xFF0B1620, 0xFF13222F, 0xFF1B2F3F, 0xFFE6F3FA, 0xFF8FA9B8, 0xFF7FD8FF},
+        {0xFF4ADE80, 0xFF0E1A14, 0xFF152620, 0xFF1E3229, 0xFFE8F5EC, 0xFF96B3A2, 0xFFBFF7D0},
+        {0xFFFFB020, 0xFF1A130C, 0xFF261D12, 0xFF33281A, 0xFFF7EEDD, 0xFFB7A584, 0xFFFFE08A},
+        {0xFFFA3E1E, 0xFF000000, 0xFF0B0B0B, 0xFF161616, 0xFFFFFFFF, 0xFF9A9A9A, 0xFFFFC24A},
+        {0xFFB57BFF, 0xFF12081F, 0xFF1C0F2E, 0xFF281741, 0xFFF3EAFF, 0xFFAE9BC9, 0xFFE0C3FF},
+        {0xFFFF2E63, 0xFF000000, 0xFF0A0A0A, 0xFF151515, 0xFFFFFFFF, 0xFF8A8A8A, 0xFF00E5FF},
+    };
+    public static int themeId = 0;
+
+    /** 3.8.5: выбрана ли тема RGB (радуга). */
+    public static boolean isRgb() { return themeId == RGB; }
+
+    private static float lum(int c) {
+        return (0.299f * ((c >> 16) & 0xFF) + 0.587f * ((c >> 8) & 0xFF) + 0.114f * (c & 0xFF)) / 255f;
+    }
+
+    /** 3.8.1: выбрать пресет темы и запомнить его. */
+    public static void setTheme(int id, android.content.SharedPreferences p) {
+        if (id < 0 || id >= THEME_NAMES.length) id = 0;
+        themeId = id;
+        light = (id == 1);
+        int[] c;
+        if (id == CUSTOM) {
+            int acc = p == null ? 0xFFFA3E1E : p.getInt("custom_acc", 0xFFFA3E1E);
+            int bg = p == null ? 0xFF10131A : p.getInt("custom_bg", 0xFF10131A);
+            int surf = p == null ? 0xFF191D26 : p.getInt("custom_surf", 0xFF191D26);
+            boolean dark = lum(bg) < 0.5f;
+            c = new int[]{acc, bg, surf, mix(surf, dark ? 0xFFFFFFFF : 0xFF000000, 0.06f),
+                    dark ? 0xFFE9ECF2 : 0xFF171B23, dark ? 0xFF98A2B3 : 0xFF5B6573, acc};
+        } else {
+            c = THEME_COLORS[id];
+        }
         applyTheme(hex(c[0]), hex(c[1]), hex(c[2]), hex(c[3]), hex(c[4]), hex(c[5]));
-        ACC2 = on ? 0xFFC77700 : 0xFFFFC24A;
-        if (p != null) p.edit().putBoolean("lightMode", on).apply();
+        ACC2 = c[6];
+        if (p != null) p.edit().putInt("themeId", id).putBoolean("lightMode", light).apply();
     }
 
     /** Вызывается при старте приложения: возвращает сохранённую тему. */
     public static void restoreTheme(Context c) {
         android.content.SharedPreferences p =
                 c.getSharedPreferences(SettingsActivity.PREFS, Context.MODE_PRIVATE);
-        setLight(p.getBoolean("lightMode", false), p);
+        if (p.contains("themeId")) setTheme(p.getInt("themeId", 0), p);
+        else setLight(p.getBoolean("lightMode", false), p);
     }
 
     /** Тема активити (системная оконная/диалоговая часть) — до setContentView. */

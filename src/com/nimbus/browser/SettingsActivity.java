@@ -176,8 +176,47 @@ public class SettingsActivity extends Activity {
 
         // --- масштаб интерфейса ---
         // --- Liquid Motion (3.7.0) ---
+        // --- 3.8.1: темы оформления ---
+        col.addView(section("Тема оформления"));
+        final TextView themeRow = new TextView(this);
+        themeRow.setText("Тема: " + Ui.THEME_NAMES[Math.max(0, Math.min(Ui.themeId, Ui.THEME_NAMES.length - 1))]);
+        themeRow.setTextColor(Ui.TXT);
+        themeRow.setTextSize(15);
+        themeRow.setPadding(dp(4), dp(12), dp(4), dp(12));
+        themeRow.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Тема оформления")
+                .setItems(Ui.THEME_NAMES, (d, which) -> {
+                    if (which == Ui.CUSTOM) { askCustomColors(); return; }   // 3.8.5
+                    Ui.setTheme(which, prefs);
+                    recreate();
+                })
+                .show());
+        col.addView(themeRow);
+
+        // --- 3.8.5: сон вкладок (настройка, не кнопка на экране) ---
+        col.addView(section("Сон вкладок"));
+        final String[] sleepNames = {"Выключен", "Через 15 минут", "Через 30 минут", "Через 60 минут"};
+        final int[] sleepVals = {0, 15, 30, 60};
+        final TextView sleepRow = new TextView(this);
+        int sm = prefs.getInt("sleep_min", 0);
+        int si = 0;
+        for (int i = 0; i < sleepVals.length; i++) if (sleepVals[i] == sm) si = i;
+        sleepRow.setText("Неактивные вкладки выгружаются: " + sleepNames[si]);
+        sleepRow.setTextColor(Ui.TXT);
+        sleepRow.setTextSize(15);
+        sleepRow.setPadding(dp(4), dp(12), dp(4), dp(12));
+        sleepRow.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Сон вкладок")
+                .setItems(sleepNames, (d, which) -> {
+                    prefs.edit().putInt("sleep_min", sleepVals[which]).apply();
+                    sleepRow.setText("Неактивные вкладки выгружаются: " + sleepNames[which]);
+                })
+                .show());
+        col.addView(sleepRow);
+
         col.addView(section("Liquid Motion"));
         addLq(col, "Интенсивность стекла", "lq_glass", 60);
+        addLq(col, "Плотность стекла", "lq_tint", 69);   // 3.8.5
         addLq(col, "Упругость пружин", "lq_spring", 50);
         addLq(col, "Скорость анимаций", "lq_speed", 50);
         addLq(col, "Эластичность", "lq_elastic", 50);
@@ -328,6 +367,47 @@ public class SettingsActivity extends Activity {
         Ui.setLight(!Ui.light, prefs);
         Ui.confettiPending = true;
         recreate();
+    }
+
+    /** 3.8.5: свои цвета — акцент, фон, поверхность (hex). */
+    private void askCustomColors() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), 0);
+        final String[] keys = {"custom_acc", "custom_bg", "custom_surf"};
+        final String[] labels = {"Акцент (#RRGGBB)", "Фон (#RRGGBB)", "Поверхность (#RRGGBB)"};
+        final int[] defs = {0xFFFA3E1E, 0xFF10131A, 0xFF191D26};
+        final android.widget.EditText[] fields = new android.widget.EditText[3];
+        for (int i = 0; i < 3; i++) {
+            TextView l = new TextView(this);
+            l.setText(labels[i]);
+            l.setTextColor(Ui.TXT2);
+            l.setTextSize(13);
+            box.addView(l);
+            fields[i] = new android.widget.EditText(this);
+            fields[i].setSingleLine(true);
+            fields[i].setTextColor(Ui.TXT);
+            fields[i].setText(Ui.hex(prefs.getInt(keys[i], defs[i])));
+            box.addView(fields[i]);
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Свои цвета")
+                .setView(box)
+                .setPositiveButton("Применить", (d, w) -> {
+                    android.content.SharedPreferences.Editor ed = prefs.edit();
+                    boolean bad = false;
+                    for (int i = 0; i < 3; i++) {
+                        int c = Ui.parseColor(fields[i].getText().toString().trim(), 0);   // 0 = не распознано
+                        if (c == 0) { bad = true; c = defs[i]; }
+                        ed.putInt(keys[i], c | 0xFF000000);
+                    }
+                    ed.apply();
+                    if (bad) Toast.makeText(this, "Не распознан hex (#RRGGBB) — взят стандартный цвет", Toast.LENGTH_LONG).show();
+                    Ui.setTheme(Ui.CUSTOM, prefs);
+                    recreate();
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
     }
 
     private TextView section(String s) {

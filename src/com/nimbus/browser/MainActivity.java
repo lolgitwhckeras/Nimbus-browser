@@ -31,6 +31,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.widget.EditText;
+import android.widget.PopupWindow;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -71,6 +72,23 @@ public class MainActivity extends Activity implements TabManager.Host {
     private FrameLayout content;
     private LoadLine progress; // 3.4.1: бегущая линия загрузки вместо системного бара
     private LinearLayout menuPanel;
+    private Glass.Panel menuGlass;          // 3.8.1: фон меню со стеклом
+    private Glass.Panel overviewGlass;      // 3.8.2: фон обзора вкладок со стеклом
+    private Glass.Panel barGlass;           // 3.8.5: подложка адресной строки (полупрозрачная)
+    private Glass.Panel stripGlass;         // 3.8.5: подложка ленты вкладок (полупрозрачная)
+    private Rgb.Stripe rgbStripe;           // 3.8.5: радужная полоска (тема Gamer RGB)
+    private EditText ovSearch;              // 3.8.5: поиск по вкладкам (от 10 вкладок)
+    private String ovQuery = "";
+    private PopupWindow urlPop;             // 3.8.5: окошко под адресной строкой
+    private final android.os.Handler sleepH = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable sleepTick = new Runnable() {
+        @Override public void run() {
+            int m = prefs == null ? 0 : prefs.getInt("sleep_min", 0);
+            if (m > 0 && tabs != null) tabs.sleepIdle(m * 60_000L);
+            sleepH.postDelayed(this, 60_000L);
+        }
+    };
+    private int themeAtBuild = Ui.themeId; // 3.8.1: пресет темы, в который построен экран
     private LinearLayout menuRow; // 3.2.4: текущий ряд сетки меню (по 2 ячейки)
     private View menuScrim;       // 3.3.2: лёгкая пелена под меню — тап/свайп вне меню закрывает
     private int menuGen = 0;      // 3.3.0: поколение анимаций меню (end-action не «вернет» закрытое меню)
@@ -92,6 +110,7 @@ public class MainActivity extends Activity implements TabManager.Host {
     private int lastStripCount = -1; // 3.3.0:chip новой вкладки «влетает» в ленту
     private LinearLayout overviewPanel;
     private LinearLayout ovGrid;
+    private String ovSig = null;   // 3.8: перестраиваем обзор только при изменении состава
     private FrameLayout fsHolder;
     private WebChromeClient.CustomViewCallback fsCallback;
     private TextView desktopItem;
@@ -263,14 +282,17 @@ public class MainActivity extends Activity implements TabManager.Host {
     protected void onResume() {
         super.onResume();
         // 3.5.0 пасхалка: вернулись из настроек после смены темы — перерисоваться
-        if (Ui.light != lightAtBuild) { recreate(); return; }
+        if (Ui.light != lightAtBuild || Ui.themeId != themeAtBuild) { recreate(); return; }
+        Rgb.start();                                          // 3.8.5: радуга — только на экране
+        sleepH.removeCallbacks(sleepTick);
+        sleepH.postDelayed(sleepTick, 60_000L);               // 3.8.5: сон вкладок по настройке
         float sc = prefs == null ? 1f : prefs.getFloat("uiscale", 1f);
         if (Math.abs(sc - lastSc) > 0.001f) { recreate(); return; }
         int z = prefs == null ? 100 : prefs.getInt("pagezoom", 100);
         if (z != lastZoom && tabs != null) {
             lastZoom = z;
             for (int i = 0; i < tabs.count(); i++)
-                tabs.get(i).web.getSettings().setTextZoom(z);
+                if (tabs.get(i).web != null) tabs.get(i).web.getSettings().setTextZoom(z);
         }
         applyImmersive();
     }
@@ -278,7 +300,9 @@ public class MainActivity extends Activity implements TabManager.Host {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (tabs != null && level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+        if (tabs != null && level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+            tabs.suspendInactive();   // 3.8: выгрузка WebView неактивных вкладок
+        } else if (tabs != null && level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             tabs.freezeInactive();
         }
     }
@@ -286,6 +310,9 @@ public class MainActivity extends Activity implements TabManager.Host {
     @Override
     protected void onPause() {
         super.onPause();
+        Rgb.stop();                 // 3.8.5
+        hideUrlPopup();             // 3.8.5: окошко не должно висеть над чужим экраном (утечка окна)
+        sleepH.removeCallbacks(sleepTick);
         try { CookieManager.getInstance().flush(); } catch (Exception ignored) {}
         saveSession();
     }
@@ -446,11 +473,18 @@ public class MainActivity extends Activity implements TabManager.Host {
         ubg.setColor(Ui.SURF2);
         ubg.setCornerRadius(dp(urlH / 2));
         ubg.setStroke(dp(1), 0xFF2A3040);
-        urlEdit.setBackground(ubg);
+        // 3.8.5: адресная строка — полупрозрачная подложка стекла под рамкой
+        ubg.setColor((Ui.SURF2 & 0x00FFFFFF) | 0xB8000000);
+        barGlass = new Glass.Panel(Ui.SURF2, dp(urlH / 2), dp(1));
+        barGlass.setTranslucent(true);
+        barGlass.setTintAlpha(tintAlpha());
+        urlEdit.setBackground(new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{barGlass, ubg}));
         urlBg = ubg; // 3.4.0: свечение в фокусе
         LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(0, dp(urlH), 1f);
         ulp.setMargins(dp(4), 0, dp(4), 0);
         urlEdit.setLayoutParams(ulp);
+        urlEdit.setOnClickListener(v -> showUrlPopup());   // 3.8.5: окошко со ссылкой и копированием
         urlEdit.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
                 goFromInput(urlEdit.getText().toString());
@@ -510,7 +544,10 @@ public class MainActivity extends Activity implements TabManager.Host {
         stripRow = new LinearLayout(this);
         stripRow.setOrientation(LinearLayout.HORIZONTAL);
         stripRow.setGravity(Gravity.CENTER_VERTICAL);
-        stripRow.setBackgroundColor(Ui.SURF);
+        stripGlass = new Glass.Panel(Ui.SURF, 0f, 0f);   // 3.8.5: лента — полупрозрачная подложка
+        stripGlass.setTranslucent(true);
+        stripGlass.setTintAlpha(tintAlpha());
+        stripRow.setBackground(stripGlass);
         stripRow.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(stripH)));
         stripRow.addView(hsv);
@@ -569,8 +606,12 @@ public class MainActivity extends Activity implements TabManager.Host {
         topStack.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         topStack.addView(stripRow);
+        rgbStripe = new Rgb.Stripe(this);                  // 3.8.5: радуга под лентой (только тема RGB)
+        topStack.addView(rgbStripe, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(3)));
+        rgbStripe.setVisibility(Ui.isRgb() ? View.VISIBLE : View.GONE);
         View hair = new View(this);
-        hair.setBackgroundColor(0xFF232937);
+        hair.setBackgroundColor(Ui.SURF2);   // 3.8.5: разделитель из темы (а не жёсткий цвет)
         hair.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
         topStack.addView(hair);
@@ -733,11 +774,11 @@ public class MainActivity extends Activity implements TabManager.Host {
         menuPanel = new MenuPanel(this);
         menuPanel.setOrientation(LinearLayout.VERTICAL);
         menuPanel.setElevation(dp(12));
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(Ui.SURF);
         // 3.2.3: шире и скруглённее — меню читается как карточка
-        g.setCornerRadius(dp(22));
-        menuPanel.setBackground(g);
+        // 3.8.1: фон — стекло (преломление по краям на API 33+, иначе сплошной цвет)
+        menuGlass = new Glass.Panel(Ui.SURF, dp(22), dp(1));
+        menuPanel.setBackground(menuGlass);
+        menuGlass.setTintAlpha(tintAlpha());
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(360),
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
         lp.topMargin = dp(84);
@@ -949,6 +990,25 @@ public class MainActivity extends Activity implements TabManager.Host {
                 .show();
     }
 
+    /** 3.8.1: снимок фона под меню — до его показа, чтобы само меню не попало в снимок. */
+    private void prepareGlass() {
+        if (menuGlass == null || rootFrame == null || !Glass.refractionSupported()) return;
+        float dens = getResources().getDisplayMetrics().density;
+        menuPanel.measure(View.MeasureSpec.makeMeasureSpec(dp(360), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int w = menuPanel.getMeasuredWidth();
+        int h = menuPanel.getMeasuredHeight();
+        int left = rootFrame.getWidth() - dp(8) - w;   // как в lp меню: правый край, отступ 8dp
+        int top = dp(84);                               // как в lp меню: topMargin 84dp
+        float scale = 1f / 3f;
+        android.graphics.Bitmap cap = Glass.capture(rootFrame, left, top, w, h, scale);
+        int sp = prefs == null ? 60 : prefs.getInt("lq_glass", 60);
+        float strengthPx = (3f + 6f * sp / 100f) * dens * scale;
+        float blurPx = 10f * dens * scale;
+        menuGlass.setTintAlpha(tintAlpha());
+        menuGlass.setBackdrop(cap, blurPx, strengthPx);
+    }
+
     private void toggleMenu() {
         if (menuPanel.getVisibility() == View.VISIBLE) hideMenu();
         else {
@@ -964,6 +1024,7 @@ public class MainActivity extends Activity implements TabManager.Host {
                 }
                 menuScrim.animate().alpha(1f).setDuration(140).start();
             }
+            prepareGlass();
             menuPanel.setVisibility(View.VISIBLE);
             animMenuIn();
             animMenuBtn(true); // 3.4.1: «⋮» доворачивается с перескоком
@@ -981,11 +1042,11 @@ public class MainActivity extends Activity implements TabManager.Host {
                 al[0] - rl[0], al[1] - rl[1], al[0] - rl[0] + anchor.getWidth(), al[1] - rl[1] + anchor.getHeight());
         android.graphics.RectF to = new android.graphics.RectF(0, 0, rootFrame.getWidth(), rootFrame.getHeight());
         android.graphics.Bitmap bk = LiquidMotion.snapshot(rootFrame, 1f / 6f);
-        if (cur != null) cur.web.animate().scaleX(0.96f).scaleY(0.96f).alpha(0.9f).setDuration(420).start();
+        if (cur != null && cur.web != null) cur.web.animate().scaleX(0.96f).scaleY(0.96f).alpha(0.9f).setDuration(420).start();
         tabs.newTab(home());
         LiquidMotion.run((android.widget.FrameLayout) rootFrame, from, to, true, bk, rootFrame, null, p -> { },
                 () -> {
-                    if (cur != null) cur.web.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(200).start();
+                    if (cur != null && cur.web != null) cur.web.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(200).start();
                 });
     }
 
@@ -1165,7 +1226,8 @@ public class MainActivity extends Activity implements TabManager.Host {
     private void buildOverview() {
         overviewPanel = new LinearLayout(this);
         overviewPanel.setOrientation(LinearLayout.VERTICAL);
-        overviewPanel.setBackgroundColor(Ui.BG);
+        overviewGlass = new Glass.Panel(Ui.BG, 0f, 0f);   // 3.8.2: стекло обзора (без скруглений и контура)
+        overviewPanel.setBackground(overviewGlass);
         overviewPanel.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         overviewPanel.setVisibility(View.GONE);
@@ -1190,6 +1252,33 @@ public class MainActivity extends Activity implements TabManager.Host {
         hdr.addView(x, new LinearLayout.LayoutParams(dp(48),
                 ViewGroup.LayoutParams.MATCH_PARENT));
         overviewPanel.addView(hdr);
+        // 3.8.5: поиск по вкладкам, появляется плавно от 10 вкладок
+        ovSearch = new EditText(this);
+        ovSearch.setSingleLine(true);
+        ovSearch.setHint("Найти вкладку");
+        ovSearch.setHintTextColor(Ui.TXT2);
+        ovSearch.setTextColor(Ui.TXT);
+        ovSearch.setTextSize(14);
+        ovSearch.setPadding(dp(14), 0, dp(14), 0);
+        GradientDrawable sbg = new GradientDrawable();
+        sbg.setColor(Ui.SURF2);
+        sbg.setCornerRadius(dp(14));
+        ovSearch.setBackground(sbg);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        slp.setMargins(dp(12), dp(8), dp(12), dp(4));
+        ovSearch.setLayoutParams(slp);
+        ovSearch.setVisibility(View.GONE);
+        ovSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                ovQuery = s.toString().trim().toLowerCase(java.util.Locale.ROOT);
+                ovSig = null;
+                rebuildOverview();
+            }
+            @Override public void afterTextChanged(android.text.Editable e) {}
+        });
+        overviewPanel.addView(ovSearch);
 
         ScrollView sv = new ScrollView(this);
         sv.setLayoutParams(new LinearLayout.LayoutParams(
@@ -1224,6 +1313,117 @@ public class MainActivity extends Activity implements TabManager.Host {
         overviewPanel.addView(ftr);
     }
 
+    // ---------- 3.8.5 ----------
+    private int tintAlpha() {
+        int v = getSharedPreferences(LiquidMotion.PREFS, MODE_PRIVATE).getInt("lq_tint", 69);
+        return Math.round(v * 255f / 100f);
+    }
+
+    private boolean ovMatches(Tab t) {
+        if (ovQuery.isEmpty()) return true;
+        String s = ((t.title == null ? "" : t.title) + " " + (t.url == null ? "" : t.url))
+                .toLowerCase(java.util.Locale.ROOT);
+        return s.contains(ovQuery);
+    }
+
+    /** Поиск появляется плавно, когда вкладок 10 и больше; при меньшем числе прячется.
+     *  Состояние — отдельным флагом: анимация скрытия не должна «перебивать» повторное появление. */
+    private boolean ovSearchOn = false;
+
+    private void updateOvSearch() {
+        if (ovSearch == null || tabs == null) return;
+        boolean need = tabs.count() >= 10;
+        if (need == ovSearchOn) return;
+        ovSearchOn = need;
+        ovSearch.animate().cancel();
+        if (need) {
+            ovSearch.setVisibility(View.VISIBLE);
+            ovSearch.setAlpha(0f);
+            ovSearch.setTranslationY(-dp(10));
+            ovSearch.animate().alpha(1f).translationY(0f).setDuration(240).start();
+        } else {
+            // ovQuery не трогаем здесь: сбросит TextWatcher при setText("") в конце анимации
+            ovSearch.animate().alpha(0f).translationY(-dp(10)).setDuration(180)
+                    .withEndAction(() -> {
+                        if (ovSearchOn) return;        // успели включить снова
+                        ovSearch.setVisibility(View.GONE);
+                        ovSearch.setText("");          // TextWatcher: ovQuery = "" и перестройка обзора
+                    }).start();
+        }
+    }
+
+    /** Окошко под адресной строкой: ссылка текущей вкладки (тап — вернуться к ней) и кнопка «копировать». */
+    private void showUrlPopup() {
+        Tab a = tabs == null ? null : tabs.active();
+        if (a == null || a.url == null || a.url.isEmpty() || urlEdit == null) return;
+        final String u = a.url;
+        hideUrlPopup();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(dp(12), dp(6), dp(6), dp(6));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Ui.SURF);
+        bg.setCornerRadius(dp(14));
+        bg.setStroke(dp(1), 0xFF2A3040);
+        box.setBackground(bg);
+        TextView link = new TextView(this);
+        link.setText(u);
+        link.setSingleLine(true);
+        link.setEllipsize(TextUtils.TruncateAt.END);
+        link.setTextColor(Ui.ACC);
+        link.setTextSize(13);
+        // 3.8.5: тап по адресу возвращает на текущую страницу — без перезагрузки и без нового перехода
+        link.setOnClickListener(v -> {
+            hideUrlPopup();
+            hideKb();
+            urlEdit.clearFocus();
+        });
+        box.addView(link, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ImageView copy = icon(R.drawable.ic_copy, 18);
+        copy.setColorFilter(Ui.TXT2);
+        copy.setPadding(dp(8), dp(8), dp(8), dp(8));
+        copy.setOnClickListener(v -> {
+            android.content.ClipboardManager cm =
+                    (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Nimbus", u));
+            Toast.makeText(this, "Ссылка скопирована", Toast.LENGTH_SHORT).show();
+            hideUrlPopup();
+        });
+        box.addView(copy, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        urlPop = new PopupWindow(box, Math.max(dp(200), urlEdit.getWidth()),
+                ViewGroup.LayoutParams.WRAP_CONTENT, false);
+        urlPop.setOutsideTouchable(true);
+        urlPop.setElevation(dp(8));
+        urlPop.showAsDropDown(urlEdit, 0, dp(4));
+    }
+
+    private void hideUrlPopup() {
+        if (urlPop != null && urlPop.isShowing()) urlPop.dismiss();
+    }
+
+    /** Меню вкладки (долгое нажатие на карточку): закрепить / открепить, закрыть. */
+    private void showTabMenu(final Tab t) {
+        final String[] items = {t.pinned ? "Открепить" : "Закрепить", "Закрыть вкладку"};
+        new android.app.AlertDialog.Builder(this)
+                .setItems(items, (d, which) -> {
+                    if (which == 0) tabs.setPinned(t, !t.pinned);
+                    else tabs.closeByTab(t);
+                })
+                .show();
+    }
+
+    /** 3.8.2: снимок экрана в 1/4 под обзор — до его показа. Только API 33+. */
+    private void prepareOverviewGlass() {
+        if (overviewGlass == null || rootFrame == null || !Glass.refractionSupported()) return;
+        float dens = getResources().getDisplayMetrics().density;
+        float scale = 0.25f;
+        android.graphics.Bitmap cap = Glass.capture(rootFrame, 0, 0,
+                rootFrame.getWidth(), rootFrame.getHeight(), scale);
+        overviewGlass.setTintAlpha(tintAlpha());
+        overviewGlass.setBackdrop(cap, 14f * dens * scale, 6f * dens * scale);
+    }
+
     private void showOverview() {
         hideMenu();
         rebuildOverview();
@@ -1232,6 +1432,8 @@ public class MainActivity extends Activity implements TabManager.Host {
         overviewPanel.setScaleX(1f);
         overviewPanel.setScaleY(1f);
         overviewPanel.setAlpha(0f);
+        prepareOverviewGlass();
+        updateOvSearch();   // 3.8.5
         overviewPanel.setVisibility(View.VISIBLE);
         // 3.7.0: обзор растёт из чипа «вкладки» (или из «⋮») жидкой поверхностью
         liquidPanel(overviewPanel, overviewSource(), true, null);
@@ -1260,6 +1462,7 @@ public class MainActivity extends Activity implements TabManager.Host {
 
     private void hideOverview() {
         if (overviewPanel == null || overviewPanel.getVisibility() != View.VISIBLE) return;
+        if (ovSearch != null && ovSearch.hasFocus()) { hideKb(); ovSearch.clearFocus(); }   // 3.8.5: не оставляем клавиатуру поиска
         final int g = ++ovGen;
         liquidPanel(overviewPanel, overviewSource(), false, () -> {
             if (g != ovGen) return;
@@ -1269,17 +1472,34 @@ public class MainActivity extends Activity implements TabManager.Host {
     }
 
     private void rebuildOverview() {
+        updateOvSearch();
+        // 3.8.5: показываем только совпавшие с поиском вкладки; индексы — настоящие (для select)
+        java.util.List<Integer> shown = new java.util.ArrayList<>();
+        for (int k = 0; k < tabs.count(); k++) if (ovMatches(tabs.get(k))) shown.add(k);
+        // 3.8.2: перестраиваем обзор только при изменении состава, активной вкладки или заголовков
+        StringBuilder sb = new StringBuilder();
+        sb.append(tabs.activeIndex()).append('|').append(getResources().getDisplayMetrics().widthPixels)
+          .append('|').append(ovQuery);
+        for (int k : shown) {
+            Tab tk = tabs.get(k);
+            sb.append('\n').append(System.identityHashCode(tk)).append('|').append(tk.title)
+              .append('|').append(tk.url).append('|').append(tk.pinned);
+        }
+        String sig = sb.toString();
+        if (sig.equals(ovSig) && ovGrid.getChildCount() > 0) return;
+        ovSig = sig;
         ovGrid.removeAllViews();
         int cols = getResources().getDisplayMetrics().widthPixels >= dp(600) ? 3 : 2;
         int i = 0;
-        while (i < tabs.count()) {
+        while (i < shown.size()) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setLayoutParams(new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            int end = Math.min(i + cols, tabs.count());
+            int end = Math.min(i + cols, shown.size());
             for (int k = i; k < end; k++) {
-                View c = tabCard(tabs.get(k), k);
+                int ti = shown.get(k);
+                View c = tabCard(tabs.get(ti), ti);
                 LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0,
                         ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                 p.setMargins(dp(6), dp(6), dp(6), dp(6));
@@ -1292,6 +1512,14 @@ public class MainActivity extends Activity implements TabManager.Host {
             }
             ovGrid.addView(row);
             i = end;
+        }
+        if (shown.isEmpty() && !ovQuery.isEmpty()) {
+            TextView e = new TextView(this);
+            e.setText("Ничего не найдено");
+            e.setTextColor(Ui.TXT2);
+            e.setTextSize(14);
+            e.setPadding(dp(16), dp(24), dp(16), dp(24));
+            ovGrid.addView(e);
         }
     }
 
@@ -1307,7 +1535,7 @@ public class MainActivity extends Activity implements TabManager.Host {
         col.setPadding(dp(14), dp(12), dp(34), dp(12));
         TextView title = new TextView(this);
         String ti = (t.title == null || t.title.isEmpty()) ? t.url : t.title;
-        title.setText(ti);
+        title.setText(t.pinned ? "● " + ti : ti);   // 3.8.5: закреплённая помечена точкой
         title.setTextColor(Ui.TXT);
         title.setTextSize(tablet ? 17 : 15);
         title.setTypeface(null, Typeface.BOLD);
@@ -1336,6 +1564,7 @@ public class MainActivity extends Activity implements TabManager.Host {
 
         card.setClickable(true);
         Ui.tapFx(card); // 3.3.0
+        card.setOnLongClickListener(v -> { showTabMenu(t); return true; });   // 3.8.5
         card.setOnClickListener(v -> {
             selectTab(i);
             hideOverview();
@@ -1572,7 +1801,7 @@ public class MainActivity extends Activity implements TabManager.Host {
         requestSave();
     }
 
-    @Override public void onFavicon(String url) { stripSig = null; rebuildTabsStrip(); }
+    @Override public void onFavicon(String url) { stripSig = null; ovSig = null; rebuildTabsStrip(); }
 
     // ---------- перетаскивание вкладок в ленте (кастомное: призрак под пальцем, соседние уступают) ----------
 
@@ -2049,14 +2278,17 @@ public class MainActivity extends Activity implements TabManager.Host {
                 org.json.JSONObject o = new org.json.JSONObject();
                 o.put("url", (t.url != null && !t.url.isEmpty()) ? t.url : home());
                 o.put("title", t.title);
+                o.put("pinned", t.pinned);      // 3.8.5
                 arr.put(o);
             }
             org.json.JSONObject root = new org.json.JSONObject();
             root.put("tabs", arr);
             root.put("active", tabs.activeIndex());
             prefs.edit().putString("session", root.toString()).apply();
-            StringBuilder j = new StringBuilder("сессия: сохранено " + arr.length());
-            for (int i = 0; i < arr.length(); i++) {
+            // 3.8.2: подробный список — только для малого числа вкладок (иначе журнал пишется на каждое сохранение)
+            StringBuilder j = new StringBuilder("сессия: сохранено " + arr.length()
+                    + ", активная " + tabs.activeIndex());
+            if (arr.length() <= 5) for (int i = 0; i < arr.length(); i++) {
                 String u = arr.getJSONObject(i).optString("url");
                 j.append("\n  ").append(i).append(": ")
                  .append(u.length() > 70 ? u.substring(0, 70) : u);
@@ -2073,7 +2305,8 @@ public class MainActivity extends Activity implements TabManager.Host {
             org.json.JSONArray arr = root.optJSONArray("tabs");
             if (arr == null || arr.length() == 0) return false;
             for (int i = 0; i < arr.length(); i++) {
-                tabs.newTab(arr.getJSONObject(i).optString("url", home()));
+                org.json.JSONObject so = arr.getJSONObject(i);
+                tabs.addRestored(so.optString("url", home()), so.optString("title", "")).pinned = so.optBoolean("pinned", false); // 3.8: без WebView, 3.8.5: закрепление
             }
             tabs.select(Math.max(0, Math.min(arr.length() - 1, root.optInt("active", 0))));
             NimbusApp.add(this, "сессия: восстановлено вкладок " + arr.length());

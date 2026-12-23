@@ -105,6 +105,7 @@ public class FloatingPlayer {
 
     public void floatTab(Tab t, int containerIndex) {
         if (tab == t) return;
+        if (t.web == null) return;   // 3.8: выгруженная вкладка не плавает (до оживления WebView нет)
         if (tab != null) host.reattach(tab, origIndex);
         origIndex = containerIndex;
         tab = t;
