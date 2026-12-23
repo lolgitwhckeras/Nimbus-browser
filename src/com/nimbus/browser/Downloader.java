@@ -793,6 +793,12 @@ public class Downloader {
     private void killWv(android.webkit.WebView wv) {
         main.post(() -> {
             try {
+                // 3.7.7: мост загрузчика (name/meta/chunk) снимаем до уничтожения WebView
+                wv.removeJavascriptInterface("name");
+                wv.removeJavascriptInterface("meta");
+                wv.removeJavascriptInterface("chunk");
+            } catch (Exception ignored) {}
+            try {
                 android.view.ViewParent p = wv.getParent();
                 if (p instanceof android.view.ViewGroup)
                     ((android.view.ViewGroup) p).removeView(wv);

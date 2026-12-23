@@ -119,6 +119,100 @@ public class TabManager {
     public Tab active() { return get(activeIdx); }
     public int indexOf(Tab t) { return tabs.indexOf(t); }
 
+    /** 3.8: сколько WebView держим живыми (активная + самые свежие). Остальные выгружаются. */
+    static final int LIVE_LIMIT = 5;
+    private long useSeq = 0;
+
+    /** 3.8: восстановление сессии без WebView: сайт загрузится при первом открытии вкладки. */
+    public Tab addRestored(String url, String title) {
+        Tab t = new Tab(null);
+        t.url = (url == null || url.isEmpty()) ? HOME : url;
+        t.title = (title == null || title.isEmpty()) ? t.url : title;
+        tabs.add(t);
+        return t;
+    }
+
+    /** 3.8: оживить выгруженную вкладку — новый WebView, состояние или загрузка адреса. */
+    private void wake(Tab t) {
+        if (t.web != null) return;
+        WebView web = new WebView(act);
+        setupWeb(web);
+        web.setBackgroundColor(Ui.BG);
+        web.setVisibility(View.GONE);
+        container.addView(web, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        t.web = web;
+        t.lastContainerIndex = container.getChildCount() - 1;
+        android.os.Bundle st = t.frozenState;
+        t.frozenState = null;
+        if (st != null && web.restoreState(st) != null) return;
+        if (t.url == null || t.url.isEmpty() || HOME.equals(t.url)) resetToHome(web);
+        else loadMain(web, t.url);
+    }
+
+    /** 3.8: выгрузить WebView неактивной вкладки. Адрес и историю сохраняем, сам WebView уничтожаем. */
+    private boolean suspend(Tab t) {
+        if (t.web == null || t == active()) return false;
+        if (t.floating || t.videoPlaying || t.loading || t.awaitFrame) return false;
+        WebView w = t.web;
+        android.os.Bundle b = null;
+        if (t.url != null && !t.url.isEmpty() && !HOME.equals(t.url)) {
+            b = new android.os.Bundle();
+            if (w.saveState(b) == null) b = null;
+        }
+        t.frozenState = b;
+        t.videoHooked = false;   // 3.8.2: после оживления видеодетектор подключится к новому WebView
+        ViewParent p = w.getParent();
+        if (p != null) ((ViewGroup) p).removeView(w);
+        try { w.destroy(); } catch (Exception ignored) {}
+        t.web = null;
+        return true;
+    }
+
+    /** 3.8: живых WebView не больше LIVE_LIMIT; выгружаем самые давние. */
+    private void enforceLive() {
+        int live = 0;
+        for (Tab t : tabs) if (t.web != null) live++;
+        while (live > LIVE_LIMIT) {
+            Tab oldest = null;
+            for (Tab t : tabs) {
+                if (t.web == null || t == active()) continue;
+                if (oldest == null || t.lastUsedAt < oldest.lastUsedAt) oldest = t;
+            }
+            if (oldest == null || !suspend(oldest)) break;
+            live--;
+        }
+    }
+
+    /** 3.8: при нехватке памяти выгрузить всё, кроме активной вкладки. */
+    public void suspendInactive() {
+        for (Tab t : new ArrayList<>(tabs)) if (t != active()) suspend(t);
+    }
+
+    /** 3.8.5: закрепить или открепить. Закреплённые стоят первыми, порядок внутри групп сохраняется. */
+    public void setPinned(Tab t, boolean on) {
+        int from = tabs.indexOf(t);
+        if (from < 0 || t.pinned == on) return;
+        Tab act = active();
+        tabs.remove(from);
+        t.pinned = on;
+        int to = 0;
+        while (to < tabs.size() && tabs.get(to).pinned) to++;
+        tabs.add(to, t);
+        activeIdx = act == null ? -1 : tabs.indexOf(act);
+        host.onTabsChanged();
+    }
+
+    /** 3.8.5: усыпить вкладки, которые не открывали дольше idleMs. Активную, закреплённую и с видео не трогаем. */
+    public void sleepIdle(long idleMs) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        for (Tab t : new ArrayList<>(tabs)) {
+            if (t == active() || t.pinned || t.web == null) continue;
+            if (now - t.lastUsedMs < idleMs) continue;
+            suspend(t);
+        }
+    }
+
     public Tab newTab(String url) {
         WebView web = new WebView(act);
         setupWeb(web);
@@ -259,24 +353,33 @@ public class TabManager {
     public void select(int i) {
         if (i < 0 || i >= tabs.size()) return;
         activeIdx = i;
+        Tab target = tabs.get(i);
+        target.lastUsedAt = ++useSeq;
+        target.lastUsedMs = android.os.SystemClock.elapsedRealtime();
+        wake(target);
         for (int k = 0; k < tabs.size(); k++) {
             // WebView плавающего окна прятать нельзя: select() гасил его в GONE
             // и получалось чёрное окно с одним звуком
             Tab tk = tabs.get(k);
+            if (tk.web == null) continue;
             tk.web.setVisibility(
                     ((k == i && !tk.awaitFrame) || tk.floating) ? View.VISIBLE : View.GONE);
         }
-        try { tabs.get(i).web.onResume(); } catch (Exception ignored) {}
-        host.onActiveChanged(tabs.get(i));
+        try { target.web.onResume(); } catch (Exception ignored) {}
+        host.onActiveChanged(target);
         host.onTabsChanged();
+        enforceLive();
     }
 
     public void close(int i) {
         if (i < 0 || i >= tabs.size()) return;
         Tab t = tabs.get(i);
-        ViewParent p = t.web.getParent();
-        if (p != null) ((ViewGroup) p).removeView(t.web);
-        t.web.destroy();
+        if (t.web != null) {
+            ViewParent p = t.web.getParent();
+            if (p != null) ((ViewGroup) p).removeView(t.web);
+            t.web.destroy();
+            t.web = null;
+        }
         tabs.remove(i);
         if (activeIdx == i) activeIdx = tabs.isEmpty() ? -1 : (i > 0 ? i - 1 : 0);
         else if (activeIdx > i) activeIdx--;
@@ -293,13 +396,14 @@ public class TabManager {
     public void freezeInactive() {
         for (int k = 0; k < tabs.size(); k++) {
             Tab t = tabs.get(k);
-            if (k == activeIdx || t.floating || t.videoPlaying) continue;
+            if (k == activeIdx || t.floating || t.videoPlaying || t.web == null) continue;
             try { t.web.onPause(); } catch (Exception ignored) {}
         }
     }
 
     /** Вернуть WebView вкладки обратно в контейнер (из плавающего окна). */
     public void reattach(Tab t, int idx) {
+        if (t.web == null) return;
         ViewParent p = t.web.getParent();
         if (p != null) ((ViewGroup) p).removeView(t.web);
         if (idx < 0) idx = 0;

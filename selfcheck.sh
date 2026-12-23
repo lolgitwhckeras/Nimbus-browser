@@ -3,7 +3,7 @@
 set -u
 cd /home/user/browser || exit 1
 source /home/user/android-env.sh
-APK=/home/user/NimbusBrowser-v3.7.6.apk
+APK=/home/user/NimbusBrowser-v3.8.5.apk
 FAIL=0
 say() { printf '%s\n' "$*"; }
 bad() { say "FAIL: $*"; FAIL=1; }
@@ -360,5 +360,72 @@ grep -q 'it.name = clampName(clean);' $D || bad "3.7.6: имя из страни
 grep -q 'private static CharSequence cap(String s)' $DA || bad "3.7.6: нет ограничения строк списка «Загрузок»"
 grep -q 'name.setText(cap(it.name));' $DA || bad "3.7.6: имя в списке выводится без ограничения"
 grep -q 'sub.setText(cap(statusLine(it)));' $DA || bad "3.7.6: строка статуса выводится без ограничения"
+
+# 33. 3.7.7: мосты отзываются, репозиторий гигиеничен
+grep -q 'removeJavascriptInterface("chunk")' $D || bad "3.7.7: мост загрузчика не снимается перед уничтожением WebView"
+grep -q 'homeJs.remove(view) != null) view.removeJavascriptInterface("NimbusHome")' $TM || bad "3.7.7: мост домашней страницы не снимается при навигации"
+grep -q 'addJavascriptInterface' $VD && bad "3.7.7: мост детектора видео доступен страницам"
+grep -q '^\*\.apk' .gitignore || bad "3.7.7: .gitignore не исключает APK"
+grep -q '^\*\.keystore' .gitignore || bad "3.7.7: .gitignore не исключает ключи"
+grep -q '^## Разрешения' README.md || bad "3.7.7: в README нет раздела «Разрешения»"
+
+# 34. 3.8: производительность при многих вкладках
+TB=src/com/nimbus/browser/TabManager.java
+grep -q 'static final int LIVE_LIMIT' $TB || bad "3.8: нет лимита живых WebView"
+grep -q 'private void wake(Tab t)' $TB || bad "3.8: выгруженная вкладка не оживает"
+grep -q 'private boolean suspend(Tab t)' $TB || bad "3.8: нет выгрузки неактивных вкладок"
+grep -q 'private void enforceLive()' $TB || bad "3.8: лимит живых WebView не соблюдается"
+grep -q 'public void suspendInactive()' $TB || bad "3.8: нет выгрузки при нехватке памяти"
+grep -q 'public Tab addRestored(' $TB || bad "3.8: сессия восстанавливается с WebView на каждую вкладку"
+grep -q 'enforceLive();' $TB || bad "3.8: enforceLive не вызывается из select"
+grep -q 'if (t.web == null) return;   // 3.8' src/com/nimbus/browser/FloatingPlayer.java || bad "3.8: плавающее окно берёт выгруженную вкладку"
+grep -q 'public WebView web;' src/com/nimbus/browser/Tab.java || bad "3.8: Tab.web не может быть выгружен"
+grep -q 'tabs.newTab(arr.getJSONObject' $MA && bad "3.8: сессия создаёт WebView на каждую вкладку при запуске"
+grep -q 'tabs.addRestored(so.optString' $MA || bad "3.8: сессия не использует ленивые вкладки"
+grep -q 'tabs.suspendInactive()' $MA || bad "3.8: onTrimMemory не выгружает вкладки"
+grep -q 'ovSig' $MA || bad "3.8: обзор вкладок перестраивается на каждое изменение"
+
+# 35. 3.8.1: Liquid Glass на меню, пресеты тем
+grep -q 'class Panel extends Drawable' src/com/nimbus/browser/Glass.java || bad "3.8.1: нет стеклянной панели"
+grep -q 'LiquidMotion.Gpu.record' src/com/nimbus/browser/Glass.java || bad "3.8.1: стекло не использует шейдер преломления"
+grep -q 'refractionSupported()' src/com/nimbus/browser/Glass.java || bad "3.8.1: нет проверки API для преломления"
+grep -q 'menuPanel.setBackground(menuGlass)' $MA || bad "3.8.1: меню не использует стекло"
+grep -q 'prepareGlass();' $MA || bad "3.8.1: фон под меню не снимается до показа"
+grep -q 'menuPanel.setVisibility(View.VISIBLE);' $MA || bad "3.8.1: меню не показывается"
+grep -q 'THEME_NAMES' src/com/nimbus/browser/Ui.java || bad "3.8.1: нет пресетов тем"
+grep -q 'public static void setTheme(int id' src/com/nimbus/browser/Ui.java || bad "3.8.1: нет выбора темы"
+grep -q 'Ui.setTheme(which, prefs)' src/com/nimbus/browser/SettingsActivity.java || bad "3.8.1: в настройках нет выбора темы"
+grep -q 'Ui.themeId != themeAtBuild' $MA || bad "3.8.1: смена темы не перерисовывает главный экран"
+
+# 36. 3.8.2: полировка и исправления
+grep -q 't.videoHooked = false;' $TB || bad "3.8.2: после выгрузки видеодетектор не подключается заново"
+grep -q 'f.length() > 48 \* 1024' src/com/nimbus/browser/NimbusApp.java || bad "3.8.2: журнал перечитывается на каждую запись"
+grep -q 'prepareOverviewGlass();' $MA || bad "3.8.2: стекло обзора не снимается до показа"
+grep -q 'overviewPanel.setBackground(overviewGlass)' $MA || bad "3.8.2: обзор не использует стекло"
+grep -q 'if (arr.length() <= 5) for' $MA || bad "3.8.2: журнал сессии пишет все вкладки на каждое сохранение"
+
+# 37. 3.8.5: темы, радуга, поиск по вкладкам, закрепление, сон, окошко ссылки
+grep -q 'public static final int CUSTOM = 8' src/com/nimbus/browser/Ui.java || bad "3.8.5: нет пункта «Свои цвета»"
+grep -q 'public static boolean isRgb()' src/com/nimbus/browser/Ui.java || bad "3.8.5: нет проверки темы RGB"
+grep -q '"OLED Black"' src/com/nimbus/browser/Ui.java || bad "3.8.5: нет темы OLED Black"
+grep -q '"Deep Purple"' src/com/nimbus/browser/Ui.java || bad "3.8.5: нет темы Deep Purple"
+grep -q 'class Stripe extends View' src/com/nimbus/browser/Rgb.java || bad "3.8.5: нет радужной полоски"
+grep -q 'Rgb.start();' $MA || bad "3.8.5: радуга не запускается на экране"
+grep -q 'Rgb.stop();' $MA || bad "3.8.5: радуга не останавливается при уходе с экрана"
+grep -q 'private void showUrlPopup()' $MA || bad "3.8.5: нет окошка под адресной строкой"
+grep -q 'R.drawable.ic_copy' $MA || bad "3.8.5: в окошке нет кнопки копирования"
+[ -f res/drawable/ic_copy.xml ] || bad "3.8.5: нет иконки копирования"
+grep -q 'private boolean ovMatches' $MA || bad "3.8.5: нет поиска по вкладкам"
+grep -q 'tabs.count() >= 10' $MA || bad "3.8.5: поиск не появляется от 10 вкладок"
+grep -q 'rimPaint.setColor(0x40FFFFFF);' src/com/nimbus/browser/Glass.java || bad "3.8.5: контур стекла не нейтральный (радуга должна быть только у полоски)"
+grep -q 'ovSearchOn' $MA || bad "3.8.5: поиск по вкладкам без флага состояния (гонка при скрытии)"
+grep -q 'public long lastUsedMs = android.os.SystemClock.elapsedRealtime();' src/com/nimbus/browser/Tab.java || bad "3.8.5: новая вкладка усыпляется сразу (lastUsedMs = 0)"
+grep -q 'hideUrlPopup();             // 3.8.5' $MA || bad "3.8.5: окошко ссылки не закрывается в onPause"
+grep -q 'public void setPinned' src/com/nimbus/browser/TabManager.java || bad "3.8.5: нет закрепления вкладок"
+grep -q 'o.put("pinned", t.pinned)' $MA || bad "3.8.5: закрепление не сохраняется в сессии"
+grep -q 'public void sleepIdle' src/com/nimbus/browser/TabManager.java || bad "3.8.5: нет сна вкладок"
+grep -q '"sleep_min"' src/com/nimbus/browser/SettingsActivity.java || bad "3.8.5: сон вкладок не в настройках"
+grep -q '"lq_tint"' src/com/nimbus/browser/SettingsActivity.java || bad "3.8.5: нет настройки плотности стекла"
+grep -q 'askCustomColors()' src/com/nimbus/browser/SettingsActivity.java || bad "3.8.5: нет свободных цветов"
 
 if [ "$FAIL" = 0 ]; then say "SELFCHECK OK (v$VN, code $VC)"; else exit 1; fi

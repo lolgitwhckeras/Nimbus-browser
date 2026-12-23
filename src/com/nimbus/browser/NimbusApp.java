@@ -154,6 +154,8 @@ public class NimbusApp extends Application {
                 raf.seek(raf.length());
                 raf.write(line.getBytes("UTF-8"));
                 raf.close();
+                // 3.8.2: файл перечитываем только когда он заметно вырос (раньше — на каждую запись)
+                if (f.length() > 48 * 1024) {
                 List<String> lines = readLines(f);
                 if (lines.size() > 300) {
                     FileOutputStream fo = new FileOutputStream(f, false);
@@ -161,6 +163,7 @@ public class NimbusApp extends Application {
                         fo.write(lines.get(i).getBytes("UTF-8"));
                     fo.write("\n".getBytes("UTF-8"));
                     fo.close();
+                }
                 }
             } catch (Exception ignored) {}
         }

@@ -9,9 +9,12 @@ nimbus-release.keystore*
 # Артефакты сборки
 .gradle/
 build/
+classes/
+out/
 play/
 *.apk.idsig
 *.aab
+*.jks
 
 # Служебное
 .DS_Store

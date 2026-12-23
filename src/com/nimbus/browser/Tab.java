@@ -4,7 +4,16 @@ import android.webkit.WebView;
 
 /** Одна вкладка = один WebView со своим состоянием. */
 public class Tab {
-    public final WebView web;
+    /** 3.8: null, пока вкладка выгружена (TabManager.suspend). Адрес и история сохраняются. */
+    public WebView web;
+    /** 3.8: LRU-метка использования (больше — свежее). */
+    public long lastUsedAt;
+    /** 3.8.5: закреплённая вкладка — стоит первой, не усыпляется по таймеру. */
+    public boolean pinned;
+    /** 3.8.5: время последнего открытия (SystemClock) — для сна вкладок. */
+    public long lastUsedMs = android.os.SystemClock.elapsedRealtime();   // новая вкладка — «только что использована»
+    /** 3.8: история выгруженной вкладки (saveState); null — загрузить адрес заново. */
+    public android.os.Bundle frozenState;
     public String title = "";
     public String url = "";
     /** Видео в этой вкладке сейчас играет (обновляется JS-детектором). */
