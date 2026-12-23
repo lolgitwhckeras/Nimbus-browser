@@ -23,9 +23,9 @@ sed -e '/package="com.nimbus.browser"/d' \
 cd gradle
 "$G" --no-daemon :app:bundleRelease
 mkdir -p /home/user/play
-cp app/build/outputs/bundle/release/app-release.aab /home/user/play/NimbusBrowser-v3.6.4-release.aab
+cp app/build/outputs/bundle/release/app-release.aab /home/user/play/NimbusBrowser-v3.7.0-release.aab
 BT=/var/tmp/bundletool.jar
 [ -f "$BT" ] || curl -sL -o "$BT" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
-java -jar "$BT" validate --bundle=/home/user/play/NimbusBrowser-v3.6.4-release.aab
+java -jar "$BT" validate --bundle=/home/user/play/NimbusBrowser-v3.7.0-release.aab
 ls -lh /home/user/play/
 echo "AAB DONE"

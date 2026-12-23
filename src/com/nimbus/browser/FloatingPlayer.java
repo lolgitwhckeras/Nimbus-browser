@@ -1,5 +1,7 @@
 package com.nimbus.browser;
 
+import android.graphics.RectF;
+
 import android.app.Activity;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
@@ -137,14 +139,9 @@ public class FloatingPlayer {
         fgen++;
         card.animate().cancel();
         card.setAlpha(0f);
-        card.setScaleX(0.8f);
-        card.setScaleY(0.8f);
-        card.post(() -> {
-            card.setPivotX(card.getWidth() / 2f);
-            card.setPivotY(card.getHeight() / 2f);
-            card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(240)
-                    .setInterpolator(new OvershootInterpolator(1.5f)).start();
-        });
+        card.setScaleX(1f);
+        card.setScaleY(1f);
+        card.post(() -> liquidCard(true, null));
         // жёсткий кик после репарентинга: микро-ресайз + resize-event + play(),
         // иначе surface видео может остаться чёрным при живом звуке
         card.post(() -> {
@@ -218,15 +215,14 @@ public class FloatingPlayer {
         origIndex = -1;
         // 3.3.0: окно мягко тает; вкладка уже вернулась в контейнер
         final int g = ++fgen;
-        card.animate().alpha(0f).scaleX(0.85f).scaleY(0.85f).setDuration(150)
-                .withEndAction(() -> {
+        liquidCard(false, () -> {
                     if (g != fgen) return; // уже открыли новое плавающее окно — не гасим
                     overlay.setVisibility(View.GONE);
                     card.removeAllViews();
                     card.setAlpha(1f);
                     card.setScaleX(1f);
                     card.setScaleY(1f);
-                }).start();
+                });
     }
 
     public void closeFloat() {
@@ -236,14 +232,13 @@ public class FloatingPlayer {
         tab = null;
         origIndex = -1;
         // состояние чистим сразу (без утечек), оверлей тает сам
-        card.animate().alpha(0f).scaleX(0.85f).scaleY(0.85f).setDuration(150)
-                .withEndAction(() -> {
+        liquidCard(false, () -> {
                     overlay.setVisibility(View.GONE);
                     card.removeAllViews();
                     card.setAlpha(1f);
                     card.setScaleX(1f);
                     card.setScaleY(1f);
-                }).start();
+                });
         host.destroyTab(t);
     }
 
@@ -281,5 +276,30 @@ public class FloatingPlayer {
         handle.setVisibility(View.VISIBLE);
         resize.setVisibility(View.VISIBLE);
         if (pipCardLp != null) card.setLayoutParams(pipCardLp);
+    }
+
+    private LiquidMotion.Morph cardMorph;
+
+    /** 3.7.0: окно плеера — жидкая поверхность из угла экрана (открытие и закрытие). */
+    private void liquidCard(final boolean open, final Runnable end) {
+        card.post(() -> {
+            card.setScaleX(1f);
+            card.setScaleY(1f);
+            int w = card.getWidth(), h = card.getHeight();
+            if (w <= 0 || h <= 0 || overlay.getWidth() <= 0) {
+                card.setAlpha(open ? 1f : 0f);
+                if (end != null) end.run();
+                return;
+            }
+            float cx = overlay.getWidth() - Ui.dp(act, 40), cy = overlay.getHeight() - Ui.dp(act, 60);
+            float s = Ui.dp(act, 56);
+            RectF corner = new RectF(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2);
+            RectF full = new RectF(card.getLeft(), card.getTop(), card.getLeft() + w, card.getTop() + h);
+            RectF from = open ? corner : full, to = open ? full : corner;
+            android.graphics.Bitmap bk = null; // 3.7.1: живой фон
+            LiquidMotion.Frame fr = p -> card.setAlpha(open ? p : 1f - p);
+            if (cardMorph != null && cardMorph.isRunning()) cardMorph.retarget(from, to, open, fr, end);
+            else cardMorph = LiquidMotion.run(overlay, from, to, open, bk, (View) overlay.getParent(), overlay, fr, end);
+        });
     }
 }

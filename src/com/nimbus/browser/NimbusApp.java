@@ -27,6 +27,7 @@ public class NimbusApp extends Application {
     public void onCreate() {
         super.onCreate();
         add(this, "=== запуск ===");
+        startFreezeWatch(this);      // 3.7.4: наблюдатель зависаний главного потока
         Ui.restoreTheme(this); // 3.5.0: возвращаем сохранённую тему (пасхалка)
         final Context ctx = this;
         final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
@@ -46,6 +47,98 @@ public class NimbusApp extends Application {
             } catch (Exception ignored) {}
             if (prev != null) {
                 try { prev.uncaughtException(t, e); } catch (Exception ignored) {}
+            }
+        });
+    }
+
+    // ---- 3.7.5: наблюдатель зависаний главного потока ----
+    private static volatile long pongAt = System.currentTimeMillis();
+    private static boolean freezeWatchOn = false;
+
+    /** Если главный поток не отвечает >2 с, его стек пишется в last_freeze.txt. */
+    static void startFreezeWatch(final Context ctx) {
+        if (freezeWatchOn) return;
+        freezeWatchOn = true;
+        final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        final Thread mainThread = android.os.Looper.getMainLooper().getThread();
+        final Context app = ctx.getApplicationContext();
+        main.post(new Runnable() {
+            @Override public void run() {
+                pongAt = System.currentTimeMillis();
+                main.postDelayed(this, 500);
+            }
+        });
+        Thread w = new Thread(() -> {
+            boolean written = false;
+            while (true) {
+                try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+                long lag = System.currentTimeMillis() - pongAt;
+                if (lag < 2000) { written = false; continue; }
+                if (written) continue;          // одна запись на один эпизод зависания
+                written = true;
+                try { writeFreeze(app, mainThread, lag); } catch (Throwable ignored) {}
+            }
+        }, "nimbus-freeze-watch");
+        w.setDaemon(true);
+        w.start();
+    }
+
+    private static void writeFreeze(Context app, Thread mainThread, long lag) throws Exception {
+        StackTraceElement[] st = mainThread.getStackTrace();
+        StringBuilder sb = new StringBuilder();
+        sb.append("Nimbus ").append(appVersion(app)).append("\n");
+        sb.append("Зависание главного потока: ").append(lag).append(" мс\n");
+        sb.append("Время: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+                .format(new Date())).append("\n\nСтек главного потока:\n");
+        for (int i = 0; i < st.length && i < 60; i++) sb.append("\tat ").append(st[i]).append('\n');
+        FileOutputStream fo = new FileOutputStream(new File(app.getFilesDir(), "last_freeze.txt"), false);
+        fo.write(sb.toString().getBytes("UTF-8"));
+        fo.close();
+        add(app, "!!! ЗАВИС главного потока " + lag + " мс: стек записан");
+    }
+
+    private static String appVersion(Context ctx) {
+        try {
+            return ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName;
+        } catch (Exception e) { return "?"; }
+    }
+
+    /** Показывает диагностику прошлого зависания один раз (как авто-отчёт о вылете). */
+    public static void showFreezeReport(final android.app.Activity act) {
+        final File f = new File(act.getFilesDir(), "last_freeze.txt");
+        if (!f.exists()) return;
+        final String text;
+        try {
+            byte[] b = new byte[(int) Math.min(f.length(), 20000)];
+            FileInputStream fi = new FileInputStream(f);
+            int n = fi.read(b);
+            fi.close();
+            text = new String(b, 0, Math.max(n, 0), "UTF-8");
+        } catch (Exception e) { return; }
+        f.renameTo(new File(act.getFilesDir(), "last_freeze_seen.txt"));
+        add(act, "показана диагностика зависания");
+        act.findViewById(android.R.id.content).post(() -> {
+            try {
+                android.widget.ScrollView sv = new android.widget.ScrollView(act);
+                android.widget.TextView tv = new android.widget.TextView(act);
+                tv.setTypeface(android.graphics.Typeface.MONOSPACE);
+                tv.setTextSize(11);
+                tv.setPadding(48, 48, 48, 48);
+                tv.setText("Прошлый запуск зависал: экран не отвечал. Нажми «Копировать» и пришли текст.\n\n" + text);
+                sv.addView(tv);
+                new android.app.AlertDialog.Builder(act)
+                        .setTitle("Диагностика зависания")
+                        .setView(sv)
+                        .setNeutralButton("Копировать", (d, w) -> {
+                            android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                                    act.getSystemService(Context.CLIPBOARD_SERVICE);
+                            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("nimbus-freeze", text));
+                            android.widget.Toast.makeText(act, "Скопировано", android.widget.Toast.LENGTH_SHORT).show();
+                        })
+                        .setPositiveButton("Понятно", null)
+                        .show();
+            } catch (Exception e) {
+                add(act, "диагностика зависания не показалась: " + e);
             }
         });
     }

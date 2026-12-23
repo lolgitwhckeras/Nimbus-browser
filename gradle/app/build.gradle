@@ -16,8 +16,8 @@ android {
         applicationId 'com.nimbus.browser'
         minSdk 26
         targetSdk 36
-        versionCode 55
-        versionName '3.6.4'
+        versionCode 59
+        versionName '3.7.0'
     }
 
     signingConfigs {

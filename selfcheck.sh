@@ -3,7 +3,7 @@
 set -u
 cd /home/user/browser || exit 1
 source /home/user/android-env.sh
-APK=/home/user/NimbusBrowser-v3.6.4.apk
+APK=/home/user/NimbusBrowser-v3.7.6.apk
 FAIL=0
 say() { printf '%s\n' "$*"; }
 bad() { say "FAIL: $*"; FAIL=1; }
@@ -80,11 +80,11 @@ grep -q "Загрузка завершена" src/com/nimbus/browser/MainActivit
 grep -q "Сбой загрузки" src/com/nimbus/browser/MainActivity.java || bad "нет пилюли о сбое"
 
 # 13. регрессии 2.8: загрузчики, drag&drop, авто-PiP, живучесть плавающего окна
-grep -q "new ArrayList<>(items.values())" src/com/nimbus/browser/Downloader.java || bad "дедуп по живому HashMap"
+grep -q "snapshotItems()" src/com/nimbus/browser/Downloader.java || bad "дедуп по живому HashMap (3.7.3: копия под локом)"
 if grep -q "progressNotification" src/com/nimbus/browser/Downloader.java; then bad "дубли уведомлений загрузок"; fi
 grep -q "Chrome/126" src/com/nimbus/browser/Downloader.java || bad "не браузерный User-Agent у загрузчика"
 grep -q "attachChipDrag" src/com/nimbus/browser/MainActivity.java || bad "нет кастомного drag&drop вкладок"
-grep -q "k == i || tabs.get(k).floating" src/com/nimbus/browser/TabManager.java || bad "select() гасит плавающее окно (чёрный экран, только звук)"
+grep -q "tk.floating) ? View.VISIBLE" src/com/nimbus/browser/TabManager.java || bad "select() гасит плавающее окно (чёрный экран, только звук)"
 grep -q "public boolean floating" src/com/nimbus/browser/Tab.java || bad "нет флага floating у вкладки"
 grep -q "setPictureInPictureParams" src/com/nimbus/browser/MainActivity.java || bad "нет авто-PiP (autoEnter)"
 grep -q "enterPipLayout" src/com/nimbus/browser/FloatingPlayer.java || bad "нет PiP-раскладки плавающего окна"
@@ -220,7 +220,7 @@ grep -q "ghostAnchor" src/com/nimbus/browser/MainActivity.java || bad "нет п
 grep -q "openMorphFrom" src/com/nimbus/browser/MainActivity.java || bad "нет обёртки морфа с призраком"
 test -f res/anim/hold.xml || bad "нет hold-анимации для морф-перехода"
 grep -q "R.anim.hold" src/com/nimbus/browser/Ui.java || bad "морф-переход не отключает window-фейды"
-grep -q "menuBtn.getWidth() / (float) menuPanel.getWidth()" src/com/nimbus/browser/MainActivity.java || bad "меню не растёт из размера «⋮»"
+grep -q "liquidPanel(menuPanel, menuBtn, true" src/com/nimbus/browser/MainActivity.java || bad "меню не растёт из «⋮» (этап 3a: жидкий морф)"
 
 # 21. развилка личный/официальный 3.6.2 (готовность к Play)
 grep -q "hasPermDecl" src/com/nimbus/browser/Downloader.java || bad "Downloader не различает флейвор установщика"
@@ -232,9 +232,9 @@ grep -q "nimbus-release.keystore" build.sh || bad "build.sh: не подключ
 [ -f /home/user/nimbus-release-keystore.txt ] || bad "нет файла паролей keystore"
 [ -f /home/user/play/privacy-policy.html ] || bad "нет политики конфиденциальности для Play"
 [ -f /home/user/play/PLAY-CHECKLIST.md ] || bad "нет чек-листа Play"
-RAPK=/home/user/play/NimbusBrowser-v3.6.4-release.apk
+RAPK=/home/user/play/NimbusBrowser-v3.7.0-release.apk
 if [ -f "$RAPK" ]; then apksigner verify "$RAPK" >/dev/null 2>&1 || bad "релизный APK: подпись невалидна"; fi
-AAB=/home/user/play/NimbusBrowser-v3.6.4-release.aab
+AAB=/home/user/play/NimbusBrowser-v3.7.0-release.aab
 if [ -f "$AAB" ]; then unzip -l "$AAB" | grep -q "BundleConfig.pb" || bad "AAB: нет BundleConfig.pb"; fi
 
 # 22. понимание сайтов 3.6.3: выбор файлов и разрешения
@@ -251,5 +251,114 @@ grep -q "MIXED_CONTENT_NEVER_ALLOW" src/com/nimbus/browser/TabManager.java || ba
 grep -q "public static boolean safeWebUrl" src/com/nimbus/browser/Ui.java || bad "нет Ui.safeWebUrl"
 N=$(grep -c "Ui.safeWebUrl" src/com/nimbus/browser/MainActivity.java)
 [ "$N" -ge 3 ] || bad "safeWebUrl не на всех входах (интент/адрес/окно): $N"
+
+# 24. Liquid Motion 3.7.0: пружинные углы, blur, морф открытия/закрытия, настройки
+grep -q "class LiquidMotion" src/com/nimbus/browser/LiquidMotion.java || bad "нет LiquidMotion"
+grep -q "Choreographer.getInstance().postFrameCallback" src/com/nimbus/browser/LiquidMotion.java || bad "морф не на Choreographer"
+grep -q "Ui.morphFinish(this)" src/com/nimbus/browser/LibraryActivity.java || bad "закрытие Library не морфом"
+grep -q "Ui.morphFinish(this)" src/com/nimbus/browser/SettingsActivity.java || bad "закрытие Settings не морфом"
+grep -q "lq_glass" src/com/nimbus/browser/SettingsActivity.java || bad "нет настроек стекла"
+grep -q "newTabMorph" src/com/nimbus/browser/MainActivity.java || bad "новая вкладка не из «+»"
+
+# 25. Liquid Motion 3.7.0 этап 3a: меню, обзор, плеер, предиктивный «назад»
+grep -q "liquidPanel(menuPanel, menuBtn, true" src/com/nimbus/browser/MainActivity.java || bad "меню «⋮» не открывается морфом"
+grep -q "liquidPanel(menuPanel, menuBtn, false" src/com/nimbus/browser/MainActivity.java || bad "меню «⋮» не закрывается морфом"
+grep -q "liquidPanel(overviewPanel, overviewSource(), true" src/com/nimbus/browser/MainActivity.java || bad "обзор вкладок не открывается морфом"
+grep -q "liquidPanel(overviewPanel, overviewSource(), false" src/com/nimbus/browser/MainActivity.java || bad "обзор вкладок не закрывается морфом"
+grep -q "liquidCard(true" src/com/nimbus/browser/FloatingPlayer.java || bad "плеер не открывается морфом"
+grep -q "liquidCard(false" src/com/nimbus/browser/FloatingPlayer.java || bad "плеер не закрывается морфом"
+grep -q "registerOnBackInvokedCallback" src/com/nimbus/browser/Ui.java || bad "нет регистрации предиктивного «назад»"
+grep -q "Ui.registerBack(this, this::handleBack)" src/com/nimbus/browser/MainActivity.java || bad "MainActivity не регистрирует «назад»"
+grep -q "enableOnBackInvokedCallback=\"true\"" AndroidManifest.xml || bad "манифест: предиктивный «назад» выключен"
+
+# 26. Extension Engine 2.0 (3.7.0): метаданные, run_at, сайты, журнал, установка с проверкой
+E=src/com/nimbus/browser/ExtensionEngine.java
+grep -q '"exclude_matches"' $E || bad "расширения: нет exclude_matches"
+grep -q 'RUN_START = "document_start"' $E || bad "расширения: нет run_at document_start"
+grep -q 'RUN_IDLE = "document_idle"' $E || bad "расширения: нет run_at document_idle"
+grep -q 'public static String syntaxError' $E || bad "расширения: нет проверки синтаксиса JSON"
+grep -q 'public Ext install' $E || bad "расширения: нет установки/обновления по id"
+grep -q 'public Ext duplicate' $E || bad "расширения: нет дубликата"
+grep -q 'public void setSiteOff' $E || bad "расширения: нет выключения по сайтам"
+grep -q 'public static void journalRaw' $E || bad "расширения: нет журнала ошибок"
+grep -q 'addJavascriptInterface' $E && bad "расширения: появился JS-мост к Android (запрещено)"
+grep -q 'ext.apply(view, url)' src/com/nimbus/browser/TabManager.java || bad "TabManager: раннее внедрение по run_at не подключено"
+grep -q 'nimbus-ext|' src/com/nimbus/browser/TabManager.java || bad "TabManager: журнал из JS-консоли не подключён"
+grep -q 'confirmInstall' src/com/nimbus/browser/ExtensionsActivity.java || bad "экран расширений: нет проверки разрешений перед установкой"
+grep -q 'themePreview' src/com/nimbus/browser/ExtensionsActivity.java || bad "экран расширений: нет предпросмотра темы"
+
+# 27. финальный аудит 3.7.0: мост домашней страницы отзывается при переходе
+grep -q 'removeJavascriptInterface("NimbusHome")' src/com/nimbus/browser/TabManager.java || bad "NimbusHome доступен сайтам (мост не отзывается)"
+
+# 28. Liquid Motion 3.7.1: RenderEffect + AGSL, живой фон 30 Гц, переключатели, переиспользование
+L=src/com/nimbus/browser/LiquidMotion.java
+grep -q 'RenderEffect.createBlurEffect' $L || bad "3.7.1: нет RenderEffect-размытия"
+grep -q 'RuntimeShader(SKSL)' $L || bad "3.7.1: нет AGSL-преломления"
+grep -q 'SNAP = 1f / 6f' $L || bad "3.7.1: снимок фона не 1/6"
+grep -q 'Arrays.equals(smp, lastSample)' $L || bad "3.7.1: нет пропуска неизменённого фона"
+grep -q 'BLUR_EX' $L || bad "3.7.1: CPU-размытие не в фоновом потоке"
+grep -q 'final Path pth' $L || bad "3.7.1: Path не переиспользуется"
+grep -q 'lq_refract' $L && grep -q 'lq_dynblur' $L || bad "3.7.1: нет переключателей в LiquidMotion"
+grep -q 'lq_refract' src/com/nimbus/browser/SettingsActivity.java || bad "3.7.1: нет переключателя преломления"
+grep -q 'lq_dynblur' src/com/nimbus/browser/SettingsActivity.java || bad "3.7.1: нет переключателя динамического размытия"
+grep -q 'LiquidMotion.run((android.widget.FrameLayout) rootFrame, from, to, true, bk, rootFrame, null' src/com/nimbus/browser/MainActivity.java || bad "3.7.1: новая вкладка без живого фона"
+grep -q 'bk, rootFrame, panel, fr, end' src/com/nimbus/browser/MainActivity.java || bad "3.7.1: меню без живого фона"
+grep -q 'overlay.getParent(), overlay, fr, end' src/com/nimbus/browser/FloatingPlayer.java || bad "3.7.1: плеер без живого фона"
+
+# 29. Liquid Motion 3.7.2: адаптивная частота фона, обрезка захвата, «хвост» жидкости
+grep -q 'tickMs = (changed' $L || bad "3.7.2: нет адаптивной частоты фона"
+grep -q 'clipRect(0, 0, surf.getWidth()' $L || bad "3.7.2: захват фона не обрезан областью морфа"
+grep -q 'CX\[i\] = X\[i\]' $L || bad "3.7.2: нет «хвоста» жидкости у углов"
+grep -q 'p.quadTo(CX\[i\]' $L || bad "3.7.2: контур не использует смещённые контрольные точки"
+
+# 30. 3.7.3: преломление на каждом кадре, потокобезопасные загрузки, права камеры/микрофона, мосты
+L=src/com/nimbus/browser/LiquidMotion.java
+D=src/com/nimbus/browser/Downloader.java
+DA=src/com/nimbus/browser/DownloadsActivity.java
+MA=src/com/nimbus/browser/MainActivity.java
+TM=src/com/nimbus/browser/TabManager.java
+VD=src/com/nimbus/browser/VideoDetector.java
+grep -q 'Gpu.setUniforms(node, rtCache' $L || bad "3.7.3: преломление не обновляется на каждом кадре"
+grep -q 'if (refract) {' $L || bad "3.7.3: нет условия преломления в draw()"
+grep -q 'private final Object lock' $D || bad "3.7.3: загрузки без общего лока"
+grep -q 'CopyOnWriteArrayList' $D || bad "3.7.3: слушатели загрузок не потокобезопасны"
+grep -q 'ConcurrentHashMap<Long, Boolean> pauseFlags' $D || bad "3.7.3: флаги пауз не потокобезопасны"
+grep -q 'schedulePersist()' $D || bad "3.7.3: запись загрузок не троттлится"
+grep -q 'for (DownloadItem it : items.values())' $D && bad "3.7.3: прямой обход items без лока"
+[ "$(grep -c 'new ArrayList<>(items.values())' $D)" = "1" ] || bad "3.7.3: копия items вне snapshotItems (без лока)"
+grep -q 'synchronized (lock) { return items.get(id); }' $D || bad "3.7.3: getItem не читает items (рекурсия или потеря лока)"
+grep -q 'synchronized (lock) { items.remove(id); }' $D || bad "3.7.3: removeItem не удаляет из items"
+grep -q 'synchronized (lock) { return new ArrayList<>(items.values()); }' $D || bad "3.7.3: snapshotItems не копирует items"
+grep -q 'protected void onDestroy' $DA || bad "3.7.3: «Загрузки» не снимают слушатель в onDestroy"
+grep -q 'isFinishing() || isDestroyed()' $DA || bad "3.7.3: слушатель «Загрузок» трогает уничтоженный экран"
+grep -q 'void requireOsMedia' $MA || bad "3.7.3: камера/микрофон без системного запроса"
+grep -q 'public void onRequestPermissionsResult' $MA || bad "3.7.3: нет обработки ответа ОС на камеру/микрофон"
+grep -q 'permKey(org, \"mic\")' $MA || bad "3.7.3: микрофон и камера делят один ключ решения"
+[ "$(grep -c 'resultMsg.sendToTarget()' $TM)" = "1" ] || bad "3.7.3: onCreateWindow отправляет transport не один раз"
+grep -q 'v.post(v::destroy)' $TM || bad "3.7.3: временный WebView для target=_blank не уничтожается"
+grep -q 'Ui.safeWebUrl(u)' $TM || bad "3.7.3: NimbusHome.open без проверки схемы"
+grep -q 'addJavascriptInterface' $VD && bad "3.7.3: window.AndroidVideo доступен страницам"
+
+grep -q 'public void loadMain' $TM || bad "3.7.3: нет единой загрузки адреса (https первым)"
+grep -q 'loadMain(a.web, url)' src/com/nimbus/browser/MainActivity.java || bad "3.7.3: адрес из адресной строки грузится минуя https"
+grep -q 'httpFallback.get(view)' $TM || bad "3.7.3: нет отката на http при сбое https"
+grep -q 'Соединение не зашифровано' $TM || bad "3.7.3: нет предупреждения о http"
+
+# 31. 3.7.5: диагностика зависаний главного потока
+N=src/com/nimbus/browser/NimbusApp.java
+grep -q 'static void startFreezeWatch' $N || bad "3.7.5: нет наблюдателя зависаний"
+grep -q 'last_freeze.txt' $N || bad "3.7.5: зависание не пишется в файл"
+grep -q 'public static void showFreezeReport' $N || bad "3.7.5: нет показа диагностики зависания"
+grep -q 'NimbusApp.showFreezeReport(this)' src/com/nimbus/browser/DownloadsActivity.java || bad "3.7.5: «Загрузки» не показывают диагностику зависания"
+grep -q 'NimbusApp.showFreezeReport(this)' src/com/nimbus/browser/MainActivity.java || bad "3.7.5: главный экран не показывает диагностику зависания"
+
+# 32. 3.7.6: длинные имена не тормозят «Загрузки»
+grep -q 'static String clampName(String n)' $D || bad "3.7.6: нет ограничения длины имени файла"
+grep -q 'it.name = clampName(o.optString("name"));' $D || bad "3.7.6: сохранённые имена не ограничиваются при загрузке"
+grep -q 'it.name = clampName(name.replaceAll' $D || bad "3.7.6: имя новой загрузки не ограничивается"
+grep -q 'it.name = clampName(clean);' $D || bad "3.7.6: имя из страницы не ограничивается"
+grep -q 'private static CharSequence cap(String s)' $DA || bad "3.7.6: нет ограничения строк списка «Загрузок»"
+grep -q 'name.setText(cap(it.name));' $DA || bad "3.7.6: имя в списке выводится без ограничения"
+grep -q 'sub.setText(cap(statusLine(it)));' $DA || bad "3.7.6: строка статуса выводится без ограничения"
 
 if [ "$FAIL" = 0 ]; then say "SELFCHECK OK (v$VN, code $VC)"; else exit 1; fi

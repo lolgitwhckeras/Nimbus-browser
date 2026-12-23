@@ -152,6 +152,7 @@ public class MainActivity extends Activity implements TabManager.Host {
         // сохранялка сессии: вкладки переживают перезапуск и обновление приложения
         NimbusApp.add(this, "MainActivity: onCreate, восстановление сессии");
         NimbusApp.showCrashReport(this);
+        NimbusApp.showFreezeReport(this);   // 3.7.5: диагностика прошлого зависания
         if (!restoreSession()) tabs.newTab(home());
 
         handleViewIntent(getIntent());
@@ -275,6 +276,14 @@ public class MainActivity extends Activity implements TabManager.Host {
     }
 
     @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (tabs != null && level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            tabs.freezeInactive();
+        }
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         try { CookieManager.getInstance().flush(); } catch (Exception ignored) {}
@@ -316,7 +325,7 @@ public class MainActivity extends Activity implements TabManager.Host {
             if (a != null) tabs.resetToHome(a.web);
             else if (tabs != null) tabs.newTab(TabManager.HOME);
         } else if (a != null) {
-            a.web.loadUrl(h);
+            tabs.loadMain(a.web, h);     // 3.7.3: https первым
         } else if (tabs != null) {
             tabs.newTab(h);
         }
@@ -508,7 +517,7 @@ public class MainActivity extends Activity implements TabManager.Host {
         stripPlus = icon(R.drawable.ic_plus, 20);
         stripPlus.setColorFilter(Ui.TXT2);
         stripPlus.setPadding(dp(12), dp(12), dp(12), dp(12));
-        stripPlus.setOnClickListener(v -> tabs.newTab(home()));
+        stripPlus.setOnClickListener(v -> newTabMorph(v));
         stripPlus.setLayoutParams(new LinearLayout.LayoutParams(
                 dp(44), ViewGroup.LayoutParams.MATCH_PARENT));
         stripRow.addView(stripPlus);
@@ -607,6 +616,7 @@ public class MainActivity extends Activity implements TabManager.Host {
         setContentView(rootFrame);
         Ui.spawnConfetti(this); // 3.5.0 пасхалка
         Ui.morphIn(this); // 3.6.0
+        Ui.registerBack(this, this::handleBack);
     }
 
     /** Своя страница ошибки вместо сырой ошибки WebView (структура как у Chrome, палитра наша). */
@@ -763,6 +773,11 @@ public class MainActivity extends Activity implements TabManager.Host {
                 Library.get(this).addBookmark(a.url, a.title);
                 Toast.makeText(this, "Добавлено в закладки", Toast.LENGTH_SHORT).show();
             }
+            hideMenu();
+        });
+        menuAdd("Печать / PDF", () -> {
+            Tab a = tabs.active();
+            if (a != null) tabs.printWeb(a.web);
             hideMenu();
         });
         menuAdd("Загрузки", () -> {
@@ -956,6 +971,24 @@ public class MainActivity extends Activity implements TabManager.Host {
     }
 
     /** 3.6.1: запуск экрана с ростом из якоря + призрак иконки на месте якоря. */
+    /** 3.7.0: новая вкладка разворачивается из «+»; текущая страница слегка уменьшается. */
+    private void newTabMorph(View anchor) {
+        final Tab cur = tabs == null ? null : tabs.active();
+        int[] al = new int[2], rl = new int[2];
+        anchor.getLocationOnScreen(al);
+        rootFrame.getLocationOnScreen(rl);
+        android.graphics.RectF from = new android.graphics.RectF(
+                al[0] - rl[0], al[1] - rl[1], al[0] - rl[0] + anchor.getWidth(), al[1] - rl[1] + anchor.getHeight());
+        android.graphics.RectF to = new android.graphics.RectF(0, 0, rootFrame.getWidth(), rootFrame.getHeight());
+        android.graphics.Bitmap bk = LiquidMotion.snapshot(rootFrame, 1f / 6f);
+        if (cur != null) cur.web.animate().scaleX(0.96f).scaleY(0.96f).alpha(0.9f).setDuration(420).start();
+        tabs.newTab(home());
+        LiquidMotion.run((android.widget.FrameLayout) rootFrame, from, to, true, bk, rootFrame, null, p -> { },
+                () -> {
+                    if (cur != null) cur.web.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(200).start();
+                });
+    }
+
     private void openMorphFrom(Intent i, View anchor) {
         ghostAnchor(anchor);
         Ui.openMorph(this, i, anchor);
@@ -1005,6 +1038,40 @@ public class MainActivity extends Activity implements TabManager.Host {
     }
 
     // 3.3.0: меню «вырастает» из угла с тремя точками, ячейки pops-ают по очереди
+    /** 3.7.0: жидкая поверхность от якоря до панели (меню, обзор). Прерываема: пружины сохраняют скорость. */
+    private LiquidMotion.Morph panelMorph;
+
+    private void liquidPanel(final View panel, final View anchor, final boolean open, final Runnable end) {
+        if (panel == null || anchor == null || rootFrame == null) {
+            if (end != null) end.run();
+            return;
+        }
+        panel.post(() -> {
+            if (anchor.getWidth() <= 0 || panel.getWidth() <= 0) {
+                panel.setAlpha(open ? 1f : 0f);
+                if (end != null) end.run();
+                return;
+            }
+            int[] al = new int[2], rl = new int[2], pl = new int[2];
+            anchor.getLocationOnScreen(al);
+            rootFrame.getLocationOnScreen(rl);
+            panel.getLocationOnScreen(pl);
+            android.graphics.RectF a = new android.graphics.RectF(al[0] - rl[0], al[1] - rl[1],
+                    al[0] - rl[0] + anchor.getWidth(), al[1] - rl[1] + anchor.getHeight());
+            android.graphics.RectF p = new android.graphics.RectF(pl[0] - rl[0], pl[1] - rl[1],
+                    pl[0] - rl[0] + panel.getWidth(), pl[1] - rl[1] + panel.getHeight());
+            android.graphics.RectF from = open ? a : p, to = open ? p : a;
+            android.graphics.Bitmap bk = null; // 3.7.1: живой фон, см. LiquidMotion
+            LiquidMotion.Frame fr = pr -> panel.setAlpha(open ? pr : 1f - pr);
+            if (panelMorph != null && panelMorph.isRunning()) panelMorph.retarget(from, to, open, fr, end);
+            else panelMorph = LiquidMotion.run((android.widget.FrameLayout) rootFrame, from, to, open, bk, rootFrame, panel, fr, end);
+        });
+    }
+
+    private View overviewSource() {
+        return tabsChip != null && tabsChip.getVisibility() == View.VISIBLE ? tabsChip : menuBtn;
+    }
+
     private void animMenuIn() {
         menuPanel.setAlpha(0f);
         final ArrayList<View> cells = new ArrayList<>();
@@ -1022,29 +1089,7 @@ public class MainActivity extends Activity implements TabManager.Host {
         }
         menuPanel.post(() -> {
             if (menuPanel.getVisibility() != View.VISIBLE) return;
-            int[] bl = new int[2], pl = new int[2];
-            if (menuBtn != null && menuBtn.getWidth() > 0) {
-                menuBtn.getLocationOnScreen(bl);   // 3.6.0: центр «⋮» — точка роста меню
-                menuPanel.getLocationOnScreen(pl);
-                menuPanel.setPivotX(bl[0] + menuBtn.getWidth() / 2f - pl[0]);
-                menuPanel.setPivotY(bl[1] + menuBtn.getHeight() / 2f - pl[1]);
-            } else {
-                menuPanel.setPivotX(menuPanel.getWidth());
-                menuPanel.setPivotY(0);
-            }
-            // 3.6.1: стартуем размером кнопки «⋮» и разворачиваемся в панель —
-            // тот самый флагманский рост «иконка → окно»
-            float sx = 1f, sy = 1f;
-            if (menuBtn != null && menuBtn.getWidth() > 0
-                    && menuPanel.getWidth() > 0 && menuPanel.getHeight() > 0) {
-                sx = Math.max(0.04f, menuBtn.getWidth() / (float) menuPanel.getWidth());
-                sy = Math.max(0.04f, menuBtn.getHeight() / (float) menuPanel.getHeight());
-            }
-            menuPanel.setScaleX(sx);
-            menuPanel.setScaleY(sy);
-            menuPanel.animate().scaleX(1f).scaleY(1f).alpha(1f)
-                    .setDuration(300)
-                    .setInterpolator(new OvershootInterpolator(1.05f)).start();
+            liquidPanel(menuPanel, menuBtn, true, null); // 3.7.0: панель растёт из «⋮» жидкой поверхностью
             int d = 0;
             for (View c : cells) {
                 c.animate().alpha(1f).scaleX(1f).scaleY(1f)
@@ -1063,14 +1108,11 @@ public class MainActivity extends Activity implements TabManager.Host {
     private void hideMenu() {
         if (menuPanel == null || menuPanel.getVisibility() != View.VISIBLE) return;
         final int g = ++menuGen;
-        menuPanel.animate().scaleX(0.9f).scaleY(0.9f).alpha(0f).setDuration(130)
-                .withEndAction(() -> {
-                    if (g != menuGen) return; // меню уже открыли заново — не трогаем
-                    menuPanel.setVisibility(View.GONE);
-                    menuPanel.setAlpha(1f);
-                    menuPanel.setScaleX(1f);
-                    menuPanel.setScaleY(1f);
-                }).start();
+        liquidPanel(menuPanel, menuBtn, false, () -> {
+            if (g != menuGen) return; // меню уже открыли заново — не трогаем
+            menuPanel.setVisibility(View.GONE);
+            menuPanel.setAlpha(1f);
+        });
         // 3.3.2: пелена тает синхронно
         if (menuScrim != null && menuScrim.getVisibility() == View.VISIBLE) {
             menuScrim.animate().alpha(0f).setDuration(130)
@@ -1187,20 +1229,12 @@ public class MainActivity extends Activity implements TabManager.Host {
         rebuildOverview();
         ovGen++; // отменяет отложенное скрытие
         overviewPanel.animate().cancel();
+        overviewPanel.setScaleX(1f);
+        overviewPanel.setScaleY(1f);
         overviewPanel.setAlpha(0f);
-        overviewPanel.setScaleX(0.97f);
-        overviewPanel.setScaleY(0.97f);
         overviewPanel.setVisibility(View.VISIBLE);
-        overviewPanel.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                .setDuration(190).start();
-        // 3.6.0: обзор растёт из чипа «вкладки» (или из «⋮», если чипа нет)
-        View src = tabsChip != null && tabsChip.getVisibility() == View.VISIBLE ? tabsChip : menuBtn;
-        if (src != null && src.getWidth() > 0) {
-            int[] sl = new int[2];
-            src.getLocationOnScreen(sl);
-            overviewPanel.setPivotX(sl[0] + src.getWidth() / 2f);
-            overviewPanel.setPivotY(sl[1] + src.getHeight() / 2f);
-        }
+        // 3.7.0: обзор растёт из чипа «вкладки» (или из «⋮») жидкой поверхностью
+        liquidPanel(overviewPanel, overviewSource(), true, null);
         if (ovTitle != null) Ui.rise(ovTitle, Ui.TXT, Ui.BG, 22);
         // 3.3.0: карточки вкладок «выпрыгивают» по очереди
         int d = 0;
@@ -1227,14 +1261,11 @@ public class MainActivity extends Activity implements TabManager.Host {
     private void hideOverview() {
         if (overviewPanel == null || overviewPanel.getVisibility() != View.VISIBLE) return;
         final int g = ++ovGen;
-        overviewPanel.animate().alpha(0f).scaleX(0.98f).scaleY(0.98f).setDuration(120)
-                .withEndAction(() -> {
-                    if (g != ovGen) return;
-                    overviewPanel.setVisibility(View.GONE);
-                    overviewPanel.setAlpha(1f);
-                    overviewPanel.setScaleX(1f);
-                    overviewPanel.setScaleY(1f);
-                }).start();
+        liquidPanel(overviewPanel, overviewSource(), false, () -> {
+            if (g != ovGen) return;
+            overviewPanel.setVisibility(View.GONE);
+            overviewPanel.setAlpha(1f);
+        });
     }
 
     private void rebuildOverview() {
@@ -1344,7 +1375,7 @@ public class MainActivity extends Activity implements TabManager.Host {
         } else if (a != null && TabManager.HOME.equals(url)) {
             tabs.resetToHome(a.web);
         } else if (a != null) {
-            a.web.loadUrl(url);
+            tabs.loadMain(a.web, url);   // 3.7.3: https первым
         } else {
             tabs.newTab(url);
         }
@@ -1538,14 +1569,20 @@ public class MainActivity extends Activity implements TabManager.Host {
         setTabsCount();
         if (overviewPanel.getVisibility() == View.VISIBLE) rebuildOverview();
         rebuildTabsStrip();
-        saveSession();
+        requestSave();
     }
 
-    @Override public void onFavicon(String url) { rebuildTabsStrip(); }
+    @Override public void onFavicon(String url) { stripSig = null; rebuildTabsStrip(); }
 
     // ---------- перетаскивание вкладок в ленте (кастомное: призрак под пальцем, соседние уступают) ----------
 
     private final List<View> stripChips = new ArrayList<>();
+    private final List<GradientDrawable> stripBgs = new ArrayList<>();
+    private final List<TextView> stripTexts = new ArrayList<>();
+    private List<String> stripSig = null;
+    // сохранение сессии: не чаще раза в 400 мс (раньше — на каждое переключение с записью файла)
+    private final android.os.Handler saveHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable saveRunnable = () -> saveSession();
     private int dragFromIdx = -1;
     private int dragTargetIdx = -1;
     private int dragChipWidth = 0;
@@ -1702,8 +1739,27 @@ public class MainActivity extends Activity implements TabManager.Host {
         if (tablet && !inPip && stripRow != null
                 && stripRow.getVisibility() != View.VISIBLE)
             stripRow.setVisibility(View.VISIBLE);
+        List<String> sig = new ArrayList<>();
+        for (int i = 0; i < tabs.count(); i++) {
+            Tab st = tabs.get(i);
+            sig.add(System.identityHashCode(st) + "|" + st.title + "|" + st.url);
+        }
+        if (sig.equals(stripSig) && stripBgs.size() == tabs.count() && stripTexts.size() == tabs.count()) {
+            // быстрый путь: состав тот же, меняется только активная — перекрашиваем без пересоздания
+            int ai0 = tabs.activeIndex();
+            for (int i = 0; i < stripBgs.size(); i++) {
+                boolean on = i == ai0;
+                stripBgs.get(i).setColor(on ? Ui.SURF2 : 0xFF202634);
+                stripTexts.get(i).setTextColor(on ? Ui.TXT : Ui.TXT2);
+            }
+            animateStrip();
+            return;
+        }
+        stripSig = sig;
         tabsStrip.removeAllViews();
         stripChips.clear();
+        stripBgs.clear();
+        stripTexts.clear();
         for (int i = 0; i < tabs.count(); i++) {
             final Tab t = tabs.get(i);
             final int idx = i;
@@ -1716,6 +1772,7 @@ public class MainActivity extends Activity implements TabManager.Host {
             cbg.setColor(act ? Ui.SURF2 : 0xFF202634);
             cbg.setCornerRadius(dp(12));
             chip.setBackground(cbg);
+            stripBgs.add(cbg);
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
             clp.setMargins(dp(3), 0, dp(3), 0);
@@ -1734,6 +1791,7 @@ public class MainActivity extends Activity implements TabManager.Host {
             String s = (t.title == null || t.title.isEmpty()) ? t.url : t.title;
             tt.setText(s);
             tt.setTextColor(act ? Ui.TXT : Ui.TXT2);
+            stripTexts.add(tt);
             tt.setTextSize(14);
             tt.setSingleLine(true);
             tt.setEllipsize(TextUtils.TruncateAt.END);
@@ -1764,6 +1822,10 @@ public class MainActivity extends Activity implements TabManager.Host {
                         .setInterpolator(new OvershootInterpolator(1.7f)).start();
             });
         }
+        animateStrip();
+    }
+
+    private void animateStrip() {
         lastStripCount = tabs.count();
         // 3.4.0: при переключении активный чип «подпрыгивает» пружинкой
         int ai = tabs.activeIndex();
@@ -1844,6 +1906,10 @@ public class MainActivity extends Activity implements TabManager.Host {
 
     @Override
     public void onBackPressed() {
+        handleBack();
+    }
+
+    void handleBack() {
         if (fsHolder.getVisibility() == View.VISIBLE) { hideFullscreen(); return; }
         if (overviewPanel.getVisibility() == View.VISIBLE) {
             hideOverview(); return; // 3.3.0: не Резко, а с fade
@@ -1969,6 +2035,11 @@ public class MainActivity extends Activity implements TabManager.Host {
     }
 
     // ---------- сохранялка сессии ----------
+
+    private void requestSave() {
+        saveHandler.removeCallbacks(saveRunnable);
+        saveHandler.postDelayed(saveRunnable, 400);
+    }
 
     private void saveSession() {
         if (tabs == null) return;
@@ -2137,38 +2208,90 @@ public class MainActivity extends Activity implements TabManager.Host {
                 .show());
     }
 
+    // 3.7.3: камера и микрофон — раздельные решения по хосту; grant() только после ответа ОС
+    private android.webkit.PermissionRequest pendingMedia;
+    private java.util.List<String> pendingMediaWant;
+
+    private String permHost(String origin) {
+        try {
+            String h = Uri.parse(origin).getHost();
+            if (h != null && !h.isEmpty()) return h;
+        } catch (Exception ignored) {}
+        return origin;
+    }
+
     public void askMediaPermission(final android.webkit.PermissionRequest r) {
-        // 3.6.3: память решений по камере/микрофону — по хосту origin
         final String org = r.getOrigin() != null ? r.getOrigin().toString() : "";
-        final String key = permKey(org, "cam");
-        String saved = prefs.getString(key, null);
-        if (saved != null) {
-            final boolean allow = "allow".equals(saved);
-            runOnUiThread(() -> {
-                if (allow) r.grant(r.getResources()); else r.deny();
-            });
-            return;
+        final String host = permHost(org);
+        final java.util.List<String> want = new java.util.ArrayList<>();
+        boolean cam = false, mic = false;
+        for (String res : r.getResources()) {
+            if (android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) { want.add(res); cam = true; }
+            else if (android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) { want.add(res); mic = true; }
         }
+        if (want.isEmpty()) { runOnUiThread(r::deny); return; }
+        final boolean needCam = cam, needMic = mic;
+        final String kCam = permKey(org, "cam"), kMic = permKey(org, "mic");
+        String sCam = needCam ? prefs.getString(kCam, null) : "allow";
+        String sMic = needMic ? prefs.getString(kMic, null) : "allow";
+        if ("deny".equals(sCam) || "deny".equals(sMic)) { runOnUiThread(r::deny); return; }
+        if (sCam != null && sMic != null) { runOnUiThread(() -> requireOsMedia(r, want)); return; }
+        final String what = (needCam && needMic) ? "камере и микрофону"
+                : (needCam ? "камере" : "микрофону");
         runOnUiThread(() -> new android.app.AlertDialog.Builder(this)
-                .setTitle("Камера и микрофон")
-                .setMessage("Сайт просит доступ к камере/микрофону. Разрешить?")
-                .setNegativeButton("Запретить", (d, w) -> { permSave(key, false); r.deny(); })
-                .setPositiveButton("Разрешить", (d, w) -> {
-                    permSave(key, true);
-                    java.util.List<String> need = new java.util.ArrayList<>();
-                    for (String res : r.getResources()) {
-                        if (android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res))
-                            need.add(android.Manifest.permission.CAMERA);
-                        if (android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res))
-                            need.add(android.Manifest.permission.RECORD_AUDIO);
-                    }
-                    boolean miss = false;
-                    for (String p : need)
-                        if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) miss = true;
-                    if (miss) requestPermissions(need.toArray(new String[0]), REQ_MEDIA);
-                    r.grant(r.getResources());
+                .setTitle("Доступ к " + what)
+                .setMessage(host + " просит доступ к " + what + ". Разрешить?")
+                .setNegativeButton("Запретить", (d, w) -> {
+                    if (needCam) permSave(kCam, false);
+                    if (needMic) permSave(kMic, false);
+                    r.deny();
                 })
+                .setPositiveButton("Разрешить", (d, w) -> {
+                    if (needCam) permSave(kCam, true);
+                    if (needMic) permSave(kMic, true);
+                    requireOsMedia(r, want);
+                })
+                .setOnCancelListener(d -> r.deny())
                 .show());
+    }
+
+    /** Системные разрешения: grant() только после того, как ОС их выдала. */
+    private void requireOsMedia(final android.webkit.PermissionRequest r, final java.util.List<String> want) {
+        java.util.List<String> need = new java.util.ArrayList<>();
+        for (String res : want) {
+            if (android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)
+                    && checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
+                need.add(android.Manifest.permission.CAMERA);
+            if (android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)
+                    && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+                need.add(android.Manifest.permission.RECORD_AUDIO);
+        }
+        if (need.isEmpty()) { r.grant(want.toArray(new String[0])); return; }
+        pendingMedia = r;
+        pendingMediaWant = want;
+        requestPermissions(need.toArray(new String[0]), REQ_MEDIA);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] grants) {
+        super.onRequestPermissionsResult(code, perms, grants);
+        if (code != REQ_MEDIA || pendingMedia == null) return;
+        android.webkit.PermissionRequest r = pendingMedia;
+        java.util.List<String> want = pendingMediaWant;
+        pendingMedia = null;
+        pendingMediaWant = null;
+        java.util.List<String> ok = new java.util.ArrayList<>();
+        for (String res : want) {
+            boolean g;
+            if (android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res))
+                g = checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+            else
+                g = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+            if (g) ok.add(res);
+        }
+        // ОС отказала — сайт получает deny; решение пользователя в настройках браузера не меняем
+        if (ok.isEmpty()) r.deny();
+        else r.grant(ok.toArray(new String[0]));
     }
 
     private ImageView icon(int res, float sizeDp) {

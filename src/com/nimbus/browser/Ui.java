@@ -74,6 +74,8 @@ public final class Ui {
     public static final HashMap<String, String> menuIcons = new HashMap<>();
     private static final HashMap<String, Integer> iconResCache = new HashMap<>();
 
+    private static final HashMap<String, String> menuIconsDefault = new HashMap<>();
+
     static {
         menuIcons.put("Новая вкладка", "ic_plus");
         menuIcons.put("Все вкладки", "ic_tabs");
@@ -83,6 +85,7 @@ public final class Ui {
         menuIcons.put("История", "ic_list");
         menuIcons.put("Добавить в закладки", "ic_bookmark");
         menuIcons.put("Загрузки", "ic_download");
+        menuIcons.put("Печать / PDF", "ic_download");
         menuIcons.put("Расширения", "ic_extension");
         menuIcons.put("Настройки", "ic_settings");
         menuIcons.put("Версия для ПК", "ic_resize");
@@ -100,6 +103,15 @@ public final class Ui {
         menuIcons.put("Пройти проверку в браузере", "ic_lock");
         menuIcons.put("Пауза", "ic_pause");
         menuIcons.put("Продолжить", "ic_play");
+        menuIconsDefault.putAll(menuIcons);
+    }
+
+    /** Откат расширенного UI к умолчаниям: иконки меню и тема по настройке. */
+    public static void resetUi(Context c) {
+        menuIcons.clear();
+        menuIcons.putAll(menuIconsDefault);
+        iconResCache.clear();
+        restoreTheme(c);
     }
 
     /** res-id картинки для пункта меню; 0 если не задана. */
@@ -251,27 +263,76 @@ public final class Ui {
         return String.format(java.util.Locale.US, "%.2f ГБ", b / 1024.0 / 1024.0 / 1024.0);
     }
 
+    /** 3.7.0: снимок экрана-отправителя — подложка стекла у нового экрана. */
+    public static android.graphics.Bitmap pendingBackdrop;
+    private static boolean closingMorph = false;
+
+    /** 3.7.0: обратный вызов «назад» через OnBackInvokedDispatcher (предиктивный жест, Android 13+). */
+    public static void registerBack(Activity a, Runnable r) {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            a.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, r::run);
+        }
+    }
+
+    public static void captureBackdrop(View anchor) {
+        try { pendingBackdrop = LiquidMotion.snapshot(anchor.getRootView(), 1f / 6f); }
+        catch (Exception e) { pendingBackdrop = null; }
+    }
+
     /** 3.6.0: экран «вырастает» из иконки, которой его открыли (extras от openMorph). */
     public static void morphIn(Activity a) {
         Intent i = a.getIntent();
         if (i == null) return;
-        float fx = i.getFloatExtra("fx", -1f);
-        float fy = i.getFloatExtra("fy", 0f);
-        float fw = i.getFloatExtra("fw", 0f);
-        float fh = i.getFloatExtra("fh", 0f);
+        final float fx = i.getFloatExtra("fx", -1f);
+        final float fy = i.getFloatExtra("fy", 0f);
+        final float fw = i.getFloatExtra("fw", 0f);
+        final float fh = i.getFloatExtra("fh", 0f);
         if (fx < 0f || fw <= 0f || fh <= 0f) return;
         final View decor = a.getWindow().getDecorView();
         decor.post(() -> {
-            int dw = decor.getWidth(), dh = decor.getHeight();
-            if (dw <= 0 || dh <= 0) return;
-            decor.setPivotX(fx + fw / 2f);
-            decor.setPivotY(fy + fh / 2f);
-            decor.setScaleX(Math.max(0.02f, fw / (float) dw));
-            decor.setScaleY(Math.max(0.02f, fh / (float) dh));
-            decor.setAlpha(0.85f);
-            decor.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(320)
-                    .setInterpolator(new OvershootInterpolator(1.15f)).start();
+            if (!(decor instanceof android.widget.FrameLayout) || decor.getWidth() <= 0) return;
+            int[] dl = new int[2];
+            decor.getLocationOnScreen(dl);
+            android.graphics.RectF from = new android.graphics.RectF(
+                    fx - dl[0], fy - dl[1], fx - dl[0] + fw, fy - dl[1] + fh);
+            android.graphics.RectF to = new android.graphics.RectF(0, 0, decor.getWidth(), decor.getHeight());
+            final View content = decor.findViewById(android.R.id.content);
+            if (content != null) content.setAlpha(0f);
+            android.graphics.Bitmap bk = pendingBackdrop;
+            pendingBackdrop = null;
+            LiquidMotion.run((android.widget.FrameLayout) decor, from, to, true, bk, null, null,
+                    p -> { if (content != null) content.setAlpha(Math.max(0f, Math.min(1f, (p - 0.5f) / 0.5f))); },
+                    () -> { if (content != null) content.setAlpha(1f); });
         });
+    }
+
+    /** 3.7.0: закрытие экрана обратным морфом в иконку. false — экран открыт не из иконки. */
+    public static boolean morphFinish(Activity a) {
+        Intent i = a.getIntent();
+        if (i == null) return false;
+        float fx = i.getFloatExtra("fx", -1f), fy = i.getFloatExtra("fy", 0f);
+        float fw = i.getFloatExtra("fw", 0f), fh = i.getFloatExtra("fh", 0f);
+        if (fx < 0f || fw <= 0f || fh <= 0f) return false;
+        if (closingMorph) return true;
+        final View decor = a.getWindow().getDecorView();
+        if (!(decor instanceof android.widget.FrameLayout) || decor.getWidth() <= 0) return false;
+        int[] dl = new int[2];
+        decor.getLocationOnScreen(dl);
+        android.graphics.RectF from = new android.graphics.RectF(0, 0, decor.getWidth(), decor.getHeight());
+        android.graphics.RectF to = new android.graphics.RectF(
+                fx - dl[0], fy - dl[1], fx - dl[0] + fw, fy - dl[1] + fh);
+        final View content = decor.findViewById(android.R.id.content);
+        android.graphics.Bitmap bk = LiquidMotion.snapshot(decor, 1f / 6f);
+        closingMorph = true;
+        LiquidMotion.run((android.widget.FrameLayout) decor, from, to, false, bk, decor, null,
+                p -> { if (content != null) content.setAlpha(Math.max(0f, 1f - p * 1.25f)); },
+                () -> {
+                    closingMorph = false;
+                    a.finish();
+                    a.overridePendingTransition(R.anim.hold, R.anim.hold);
+                });
+        return true;
     }
 
     /** 3.6.0: запустить активити с «ростом» из view-якоря (иконки меню/кнопки). */
@@ -283,6 +344,7 @@ public final class Ui {
             i.putExtra("fy", loc[1]);
             i.putExtra("fw", anchor.getWidth());
             i.putExtra("fh", anchor.getHeight());
+            captureBackdrop(anchor);
             a.startActivity(i);
             // 3.6.1: window-анимации выключены (hold) — всю работу делает рост контента
             a.overridePendingTransition(R.anim.hold, R.anim.hold);

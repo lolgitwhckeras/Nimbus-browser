@@ -37,6 +37,11 @@ public class LibraryActivity extends Activity {
             new SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault());
 
     @Override
+    public void onBackPressed() {
+        if (!Ui.morphFinish(this)) super.onBackPressed();
+    }
+
+    @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         mode = getIntent().getIntExtra("tab", 0);
@@ -100,7 +105,8 @@ public class LibraryActivity extends Activity {
         Ui.actTheme(this); // 3.5.0
         setContentView(root);
         Ui.spawnConfetti(this); // 3.5.0 пасхалка
-        Ui.morphIn(this); // 3.6.0: экран растёт из иконки, которой его открыли
+        Ui.morphIn(this);
+        Ui.registerBack(this, () -> { if (!Ui.morphFinish(this)) finish(); }); // 3.6.0: экран растёт из иконки, которой его открыли
         draw();
     }
 

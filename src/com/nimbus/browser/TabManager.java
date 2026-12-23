@@ -1,7 +1,11 @@
 package com.nimbus.browser;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
+import android.print.PrintAttributes;
+import android.print.PrintManager;
+import android.widget.Toast;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Message;
@@ -119,6 +123,9 @@ public class TabManager {
         WebView web = new WebView(act);
         setupWeb(web);
         Tab t = new Tab(web);
+        t.awaitFrame = true;
+        web.setBackgroundColor(Ui.BG);
+        container.setBackgroundColor(Ui.BG);
         container.addView(web, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         t.lastContainerIndex = container.getChildCount() - 1;
@@ -135,7 +142,7 @@ public class TabManager {
             // начальной страницей (инцидент: «папки» остались, сайты — нет)
             t.url = url;
             t.title = url;
-            web.loadUrl(url);
+            loadMain(web, url);
         }
         return t;
     }
@@ -145,10 +152,25 @@ public class TabManager {
     // 12:20). Домашняя — локальная HTML, перерисовываем её на месте.
     private final java.util.WeakHashMap<WebView, Boolean> homeJs = new java.util.WeakHashMap<>();
 
+    // 3.7.3: HTTPS в первую очередь. Исходный http-адрес запоминаем на случай сбоя https.
+    private final java.util.WeakHashMap<WebView, String> httpFallback = new java.util.WeakHashMap<>();
+
+    /** Загрузка адреса во вкладку: http:// сначала пробуем как https://. */
+    public void loadMain(WebView web, String url) {
+        if (url != null && url.regionMatches(true, 0, "http://", 0, 7)) {
+            httpFallback.put(web, url);
+            web.loadUrl("https://" + url.substring(7));
+        } else {
+            httpFallback.remove(web);
+            web.loadUrl(url);
+        }
+    }
+
     public void resetToHome(WebView web) {
         if (!homeJs.containsKey(web)) {
             web.addJavascriptInterface(new Object() {
                 @android.webkit.JavascriptInterface public void open(String u) {
+                    if (u == null || !Ui.safeWebUrl(u)) return;   // 3.7.3: только безопасные схемы
                     act.runOnUiThread(() -> host.onNewWindow(u));
                 }
                 @android.webkit.JavascriptInterface public void remove(String u) {
@@ -203,15 +225,48 @@ public class TabManager {
         });
     }
 
+    /** Системная печать страницы: в системном диалоге можно выбрать «Сохранить как PDF». */
+    public void printWeb(WebView w) {
+        NimbusApp.add(act, "print: запуск");
+        if (w == null) {
+            NimbusApp.add(act, "print: нет WebView");
+            return;
+        }
+        try {
+            String cur = w.getUrl();
+            if (cur == null || cur.startsWith("nimbus:")) {
+                NimbusApp.add(act, "print: не страница, url=" + cur);
+                Toast.makeText(act, "Откройте страницу, чтобы напечатать", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            PrintManager pm = (PrintManager) act.getSystemService(Context.PRINT_SERVICE);
+            if (pm == null) {
+                NimbusApp.add(act, "print: PrintManager недоступен");
+                Toast.makeText(act, "Печать недоступна на этом устройстве", Toast.LENGTH_LONG).show();
+                return;
+            }
+            CharSequence t = w.getTitle();
+            String name = (t == null || t.length() == 0) ? "Nimbus страница" : t.toString();
+            pm.print(name, w.createPrintDocumentAdapter(name), new PrintAttributes.Builder().build());
+            NimbusApp.add(act, "print: передано в систему");
+            Toast.makeText(act, "Открываю печать…", Toast.LENGTH_SHORT).show();
+        } catch (Throwable e) {
+            NimbusApp.add(act, "print: ошибка " + e);
+            Toast.makeText(act, "Печать не сработала: " + e.getClass().getSimpleName(), Toast.LENGTH_LONG).show();
+        }
+    }
+
     public void select(int i) {
         if (i < 0 || i >= tabs.size()) return;
         activeIdx = i;
         for (int k = 0; k < tabs.size(); k++) {
             // WebView плавающего окна прятать нельзя: select() гасил его в GONE
             // и получалось чёрное окно с одним звуком
-            tabs.get(k).web.setVisibility(
-                    (k == i || tabs.get(k).floating) ? View.VISIBLE : View.GONE);
+            Tab tk = tabs.get(k);
+            tk.web.setVisibility(
+                    ((k == i && !tk.awaitFrame) || tk.floating) ? View.VISIBLE : View.GONE);
         }
+        try { tabs.get(i).web.onResume(); } catch (Exception ignored) {}
         host.onActiveChanged(tabs.get(i));
         host.onTabsChanged();
     }
@@ -232,6 +287,16 @@ public class TabManager {
     }
 
     public void closeByTab(Tab t) { close(indexOf(t)); }
+
+    /** Заморозка неактивных вкладок при нехватке памяти: останавливаем рендер,
+     *  не трогая плавающие окна и вкладки с играющим видео. */
+    public void freezeInactive() {
+        for (int k = 0; k < tabs.size(); k++) {
+            Tab t = tabs.get(k);
+            if (k == activeIdx || t.floating || t.videoPlaying) continue;
+            try { t.web.onPause(); } catch (Exception ignored) {}
+        }
+    }
 
     /** Вернуть WebView вкладки обратно в контейнер (из плавающего окна). */
     public void reattach(Tab t, int idx) {
@@ -258,6 +323,17 @@ public class TabManager {
         AppClient(WebView w) { web = w; }
 
         @Override
+        public void onPageCommitVisible(WebView view, String url) {
+            Tab t = tabOf(view);
+            if (t != null && t.awaitFrame) {
+                t.awaitFrame = false;
+                if (t == active() || t.floating) view.setVisibility(View.VISIBLE);
+            }
+            // 3.7.0 Extension Engine 2.0: раннее внедрение по run_at (повтор на finish — no-op по guard)
+            if (url != null && !url.startsWith("about:")) ext.apply(view, url);
+        }
+
+        @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
             if (FilterEngine.get(act).shouldBlock(url)) {
                 return new WebResourceResponse("text/plain", "utf-8",
@@ -271,6 +347,13 @@ public class TabManager {
             Uri u = request.getUrl();
             String url = u.toString();
             String scheme = u.getScheme();
+            // window.print() на странице: перехвачено скриптом из onPageFinished, см. printWeb()
+            if ("nimbus-print".equals(scheme)) {
+                NimbusApp.add(act, "print: вызов из страницы");
+                Toast.makeText(act, "Печать: сайт передал команду", Toast.LENGTH_SHORT).show();
+                printWeb(view);
+                return true;
+            }
             if (scheme != null && !"http".equals(scheme) && !"https".equals(scheme)) {
                 // mailto/tel/market/intent — наружу
                 try {
@@ -286,6 +369,10 @@ public class TabManager {
                 host.onNavigateAwayFromVideo(t, url);
                 return true;
             }
+            if (request.isForMainFrame() && "http".equals(scheme)) {
+                loadMain(view, url);   // 3.7.3: https первым
+                return true;
+            }
             return false;
         }
 
@@ -293,6 +380,12 @@ public class TabManager {
         public void onReceivedError(WebView view, WebResourceRequest request,
                 android.webkit.WebResourceError error) {
             if (request.isForMainFrame()) {
+                String orig = httpFallback.get(view);
+                if (orig != null && "https".equals(request.getUrl().getScheme())) {
+                    httpFallback.remove(view);
+                    view.loadUrl(orig);   // https не открылся: открываем http, предупреждение — в onPageStarted
+                    return;
+                }
                 CharSequence d = error.getDescription();
                 NimbusApp.add(act, "nav: ошибка "
                         + clip(request.getUrl().toString()) + " — "
@@ -304,6 +397,23 @@ public class TabManager {
 
         @Override
         public void onPageStarted(WebView view, String url, Bitmap favicon) {
+            // 3.7.3: запасной http относится только к своему https-адресу
+            String fb = httpFallback.get(view);
+            if (fb != null) {
+                String want = "https://" + fb.substring(7);
+                if (url == null || !(url.equals(want) || url.equals(want + "/") || want.equals(url + "/")))
+                    httpFallback.remove(view);
+            }
+            // 3.7.3: страница открыта без шифрования — предупреждаем
+            if (url != null && url.startsWith("http://")) {
+                Toast.makeText(act, "Соединение не зашифровано (http)", Toast.LENGTH_SHORT).show();
+            }
+            // 3.7.0 безопасность: мост домашней страницы (NimbusHome: open/remove) отзываем при
+            // любом реальном переходе, иначе сайт в этой вкладке мог бы вызвать NimbusHome.remove().
+            // Домой вернёмся — resetToHome добавит мост заново.
+            if (url != null && !url.startsWith("about:") && !url.startsWith("data:")) {
+                if (homeJs.remove(view) != null) view.removeJavascriptInterface("NimbusHome");
+            }
             Tab t = tabOf(view);
             if (t != null) {
                 if (url != null && url.startsWith("about:")) return;
@@ -352,7 +462,16 @@ public class TabManager {
 
         @Override
         public void onPageFinished(WebView view, String url) {
+            if (url != null && url.startsWith("https://")) httpFallback.remove(view);
+            // WebView сам window.print() не открывает: подменяем на переход в свою схему
+            view.evaluateJavascript("(function(){if(window.__nimbusPrint)return;"
+                    + "window.__nimbusPrint=1;"
+                    + "window.print=function(){location.href='nimbus-print://go';};})();", null);
             Tab t = tabOf(view);
+            if (t != null && t.awaitFrame) {
+                t.awaitFrame = false;
+                if (t == active() || t.floating) view.setVisibility(View.VISIBLE);
+            }
             if (t != null) {
                 t.loading = false;
                 t.autoReloads = 0;
@@ -373,11 +492,18 @@ public class TabManager {
             List<String> sels = FilterEngine.get(act).cosmeticFor(url);
             if (sels != null && !sels.isEmpty()) {
                 StringBuilder js = new StringBuilder();
-                for (String s : sels) {
-                    js.append("try{var __e=document.querySelectorAll(")
-                      .append(JSONObject.quote(s))
-                      .append(");for(var i=0;i<__e.length;i++)__e[i].style.display='none';}catch(x){}");
+                js.append("(function(){function hide(el){el.style.setProperty('display','none','important');"
+                        + "var p=el.parentElement;"
+                        + "for(var d=0;d<2&&p&&p!==document.body&&p!==document.documentElement;d++){"
+                        + "if((p.innerText||'').trim().length>0)break;"
+                        + "if(p.querySelector('img,video,iframe,canvas,svg,object,embed'))break;"
+                        + "p.style.setProperty('display','none','important');p=p.parentElement;}}");
+                js.append("var S=[");
+                for (int si = 0; si < sels.size(); si++) {
+                    if (si > 0) js.append(',');
+                    js.append(JSONObject.quote(sels.get(si)));
                 }
+                js.append("];for(var n=0;n<S.length;n++){try{document.querySelectorAll(S[n]).forEach(hide);}catch(x){}}})();");
                 view.evaluateJavascript(js.toString(), null);
             }
         }
@@ -386,6 +512,13 @@ public class TabManager {
     private class AppChrome extends WebChromeClient {
         private final WebView web;
         AppChrome(WebView w) { web = w; }
+
+        @Override
+        public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+            String msg = m.message();
+            if (msg != null && msg.startsWith("nimbus-ext|")) ExtensionEngine.journalRaw(msg);
+            return super.onConsoleMessage(m);
+        }
 
         @Override
         public void onProgressChanged(WebView view, int progress) {
@@ -438,15 +571,15 @@ public class TabManager {
         public boolean onCreateWindow(WebView view, boolean isDialog,
                                       boolean isUserGesture, Message resultMsg) {
             // target=_blank: временный WebView перехватывает адрес и открывает новую вкладку
+            // 3.7.3: один sendToTarget — сразу (как в официальном примере WebView);
+            // адрес перехватываем в shouldOverrideUrlLoading и уничтожаем временный WebView
             WebView temp = new WebView(act);
             temp.getSettings().setJavaScriptEnabled(true);
             temp.setWebViewClient(new WebViewClient() {
                 @Override
                 public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                     host.onNewWindow(r.getUrl().toString());
-                    WebView.WebViewTransport tr = (WebView.WebViewTransport) resultMsg.obj;
-                    tr.setWebView(v);
-                    resultMsg.sendToTarget();
+                    v.post(v::destroy);     // адрес передан в новую вкладку — временный WebView больше не нужен
                     return true;
                 }
             });

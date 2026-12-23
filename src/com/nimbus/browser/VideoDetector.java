@@ -33,38 +33,14 @@ public class VideoDetector {
           + "try{Object.defineProperty(document,'webkitHidden',{configurable:true,"
           + "get:function(){return false;}});}catch(e){}})();";
 
-    private static final String JS =
-            "(function(){if(window.__nvT)return;"
-          + "function report(){try{"
-          + "var els=document.querySelectorAll('video,audio');var any=false;"
-          + "for(var i=0;i<els.length;i++){var v=els[i];"
-          + "if(!v.paused&&!v.ended&&(v.readyState>=2||v.currentTime>0.5)){any=true;break;}}"
-          + "if(any!==window.__nvLast){window.__nvLast=any;window.AndroidVideo.onState(any);}"
-          + "}catch(e){}}"
-          + "window.__nvT=setInterval(report,700);"
-          + "document.addEventListener('play',report,true);"
-          + "document.addEventListener('playing',report,true);"
-          + "document.addEventListener('pause',report,true);"
-          + "document.addEventListener('ended',report,true);"
-          + "if(window.MutationObserver){try{new MutationObserver(function(){setTimeout(report,300);})"
-          + ".observe(document.documentElement,{childList:true,subtree:true});}catch(e){}}"
-          + "report();})();";
-
     private static final String PROBE_JS =
             "(function(){try{var els=document.querySelectorAll('video,audio');"
           + "for(var i=0;i<els.length;i++){var v=els[i];"
           + "if(!v.paused&&!v.ended&&(v.readyState>=2||v.currentTime>0.5))return '1';}"
           + "return '0';}catch(e){return '0';}})()";
 
+    /** 3.7.3: без JS-моста. Раньше window.AndroidVideo был доступен любой странице. */
     public static void start(final WebView web, final Listener l) {
-        web.addJavascriptInterface(new Object() {
-            @JavascriptInterface
-            public void onState(boolean playing) {
-                if (playing) hold(web);
-                l.onVideoState(web, playing);
-            }
-        }, "AndroidVideo");
-        web.evaluateJavascript(JS, null);
         startProbe(web, l);
     }
 

@@ -9,6 +9,8 @@ public class Tab {
     public String url = "";
     /** Видео в этой вкладке сейчас играет (обновляется JS-детектором). */
     public volatile boolean videoPlaying = false;
+    /** Вкладка создана, но первый кадр ещё не нарисован: WebView не показываем (нет чёрной вспышки). */
+    public volatile boolean awaitFrame = false;
     /** Страница сейчас грузится. */
     public volatile boolean loading = false;
     /** Когда началась текущая загрузка (сторож зависаний 3.0.21). */
